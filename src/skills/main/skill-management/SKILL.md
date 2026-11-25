@@ -53,9 +53,9 @@ version: 1.0.0
 - 依赖已安装
 - 输出格式正确
 
-### 4. 分配技能
-使用 `assign_skill` 工具将技能分配给指定子Agent：
-- 下载 → 创建 → 测试 → 分配 → 持久化到 StoreBackend
+### 4. 持久化与生效
+将技能写入 `/persisted-skills/{scope}/{skill-name}/SKILL.md` 后，由 `ProgressiveSkillsMiddleware` 自动按作用域暴露给对应智能体：
+- 下载 → 创建 → 测试 → 持久化到 StoreBackend
 
 ## 注意事项
 - 技能文件存储在 `/persisted-skills/` 路径（StoreBackend）

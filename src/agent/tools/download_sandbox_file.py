@@ -14,7 +14,6 @@
 - 数据文件 CSV/JSON
 - 任意沙箱内生成的文件
 """
-import os
 import base64
 from pathlib import Path
 from langchain_core.tools import tool

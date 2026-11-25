@@ -1,6 +1,7 @@
 ---
 name: web-scraper
-description: 网页抓取技能 - 在沙箱内抓取指定URL的网页内容
+description: 网页抓取技能 - 仅用于抓取结构化 JSON/API 或动态网页原始数据（不负责 HTML 转 Markdown）
+when_to_use: 当需要获取结构化 JSON/API 响应或原始表格数据时使用；若只需将 HTML 网页转为 Markdown 文本请改用 web-content-fetcher。
 scope: procurement
 version: 1.0.0
 ---

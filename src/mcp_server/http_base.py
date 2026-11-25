@@ -4,7 +4,7 @@ httpx AsyncClient 单例（连接池、超时），封装 GET/POST/PUT/PATCH/DEL
 """
 import httpx
 import json
-from typing import Any, Optional
+from typing import Optional
 from .server_config import ERP_BASE_URL, HTTP_TIMEOUT, HTTP_MAX_CONNECTIONS
 
 

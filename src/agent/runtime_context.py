@@ -18,20 +18,26 @@ _current_store: ContextVar[Any | None] = ContextVar(
 
 
 def bind_runtime(user_id: str, store: Any | None) -> tuple[Token[str], Token[Any | None]]:
-    """绑定用户与 Store，供在本请求中运行的工具读取。"""
+    """把当前请求的用户 ID 和 Store 绑定到当前协程上下文。
+
+    安全边界：配合 `reset_runtime` 在请求的 `try...finally` 块中成对使用，
+    保证共享同一套全局工具实例的并发请求不会把 A 用户的数据写进 B 用户的 Store。
+    """
     return _current_user_id.set(user_id), _current_store.set(store)
 
 
 def reset_runtime(tokens: tuple[Token[str], Token[Any | None]]) -> None:
-    """复位 ``bind_runtime`` 产生的上下文。"""
+    """用 `bind_runtime` 返回的 Token 恢复上层上下文，防止协程复用导致身份泄漏。"""
     user_token, store_token = tokens
     _current_user_id.reset(user_token)
     _current_store.reset(store_token)
 
 
 def get_current_user_id() -> str:
+    """获取当前协程绑定的用户 ID（未绑定时回退为 `default_user`）。"""
     return _current_user_id.get()
 
 
 def get_current_store() -> Any | None:
+    """获取当前协程绑定的 LangGraph Store 实例（未绑定时返回 `None`）。"""
     return _current_store.get()

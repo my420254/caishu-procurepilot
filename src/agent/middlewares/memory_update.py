@@ -57,8 +57,8 @@ class MemoryUpdateMiddleware(AgentMiddleware):
             if not messages:
                 return None
 
-            # Only consume the latest user turn, not stale preferences from
-            # earlier turns (or another conversation resumed from a checkpoint).
+            # 仅抽取本轮最新 HumanMessage 及其之后交互的偏好表达，
+            # 防止从 Checkpoint 恢复历史对话时反复消费早期陈旧指令。
             start = next((i for i in range(len(messages) - 1, -1, -1)
                           if getattr(messages[i], "type", "") == "human"), len(messages))
             current_messages = messages[start:]

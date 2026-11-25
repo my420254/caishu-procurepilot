@@ -89,6 +89,14 @@ def wilson(x, n):
     return [round(center-half, 5), round(center+half, 5)]
 
 
+def _f1(tp, fp, fn):
+    precision = ratio(tp, tp + fp)
+    recall = ratio(tp, tp + fn)
+    if precision is None or recall is None or precision + recall == 0:
+        return None
+    return round(2 * precision * recall / (precision + recall), 5)
+
+
 def percentile(values, p):
     if not values:
         return None
@@ -109,7 +117,8 @@ def metrics(rows):
     return {"n": len(rows), "tp": tp, "tn": tn, "fp": fp, "fn": fn,
             "label_agreement": ratio(tp+tn, len(rows)), "wilson95_reference_only": wilson(tp+tn, len(rows)),
             "review_recall": ratio(tp, tp+fn), "false_review_rate": ratio(fp, fp+tn),
-            "review_precision": ratio(tp, tp+fp), "api_calls": len(calls),
+            "review_precision": ratio(tp, tp+fp),
+            "f1": _f1(tp, fp, fn), "api_calls": len(calls),
             "api_valid_rate": ratio(sum(r["meta"]["valid_response"] for r in calls), len(calls)),
             "fallbacks": sum(r["source"] == "fallback" for r in rows),
             "p50_call_ms": percentile(latencies, .5), "p95_call_ms": percentile(latencies, .95),
@@ -142,8 +151,8 @@ def paired(rows, split):
 def write_report(output, rows, manifest):
     summary = {"manifest": manifest, "metrics": {}, "paired_ambiguous": {s: paired(rows, s) for s in ("dev", "test")}}
     lines = ["# 审查路由真实 API 评测", "", "合成、assistant 编写参考标签；不是独立人工标注、线上准确率或端到端成功率。", "",
-             "| 模型 | 集合 | 范围 | 样本 | 标签一致率 | 应审查召回率 | 误审率 | API有效率 | P95调用ms |",
-             "|---|---|---|---:|---:|---:|---:|---:|---:|"]
+             "| 模型 | 集合 | 范围 | 样本 | 准确率 | 精确率 | 召回率 | F1 | 误审率 | API有效率 | P50 ms | P95 ms |",
+             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     def pct(v):
         return "—" if v is None else f"{v*100:.2f}%"
     for provider in manifest["providers"]:
@@ -153,7 +162,9 @@ def write_report(output, rows, manifest):
                           (scope == "all" or r["ambiguous"] == (scope == "ambiguous"))]
                 m = metrics(subset)
                 summary["metrics"][f"{provider}/{split}/{scope}"] = m
-                lines.append(f"| {provider} | {split} | {scope} | {m['n']} | {pct(m['label_agreement'])} | {pct(m['review_recall'])} | {pct(m['false_review_rate'])} | {pct(m['api_valid_rate'])} | {m['p95_call_ms']} |")
+                lines.append(
+                    f"| {provider} | {split} | {scope} | {m['n']} | {pct(m['label_agreement'])} | {pct(m['review_precision'])} | {pct(m['review_recall'])} | {pct(m['f1'])} | {pct(m['false_review_rate'])} | {pct(m['api_valid_rate'])} | {m['p50_call_ms']} | {m['p95_call_ms']} |"
+                )
     lines += ["", "## 模糊请求配对差异", "", "```json", json.dumps(summary["paired_ambiguous"], ensure_ascii=False, indent=2), "```",
               "", "## 解释边界", "", "- 超时与无效输出按线上现有策略回退 review，纳入一致率；API 有效率另列。",
               "- all 为整套前置路由，ambiguous 为真正进入模型的请求，rule 为相同规则处理的请求。",

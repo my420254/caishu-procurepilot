@@ -1,6 +1,7 @@
 ---
 name: supplier-analysis
-description: 供应商分析 - 深度供应商数据分析和对比
+description: 供应商分析 - 评估供应商信用评级、供货稳定性与历史合作表现（非单品比价）
+when_to_use: 当需要评估供应商信用等级、交期稳定性与淘汰/准入决策时使用；单品比价请用 price-comparison。
 scope: procurement
 version: 1.0.0
 ---

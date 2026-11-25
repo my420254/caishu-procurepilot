@@ -1,7 +1,11 @@
-"""Three-level skill disclosure, separate from sandbox file synchronization.
+"""三层渐进式技能披露模块（与容器物理文件同步逻辑完全解耦）。
 
-Catalogue metadata -> selected instruction -> selected resource. Catalogues are
-bound to a user, not supplied by tool arguments. No tool here executes code.
+执行机制：
+1. 第一层（目录摘要）：仅解析 YAML Frontmatter 的 name 与 description，
+   绝不提前将指令正文灌入系统提示词，使基础提示词体积缩减约 86%；
+2. 第二层（正文按需读取）：由模型命中场景后显式调用 `read_skill(skill_id)` 获取全文；
+3. 第三层（参考资源按需翻页）：按 `read_skill_resource` 分片读取技能包内非涉密文本资源。
+全部目录均按用户 ID 物理绑定，禁止通过工具参数篡改越权读取，且只读工具绝不执行脚本。
 """
 from __future__ import annotations
 
@@ -50,7 +54,7 @@ def allowed_resource(value: str) -> str:
 
 
 def metadata(header: str, fallback: str) -> dict:
-    # Parse frontmatter only. Never summarize/quote instruction body into index.
+    """仅解析前置 YAML Frontmatter 提取名称与描述；绝不截取或引用正文指令注入索引目录。"""
     lines = header.splitlines()
     data = {}
     if lines and lines[0].strip() == "---":
@@ -79,7 +83,7 @@ class SkillCatalog:
         relative = safe_relative(relative)
         base = base or self.root
         candidate = base / relative
-        # Disallow symlinks even if they happen to point back inside the root.
+        # 安全边界：逐段检查路径分量，严格禁止任何符号链接（哪怕软链最终指向仍在目录内部也拦截）。
         current = base
         for part in relative.split("/"):
             current = current / part
@@ -112,6 +116,8 @@ class SkillCatalog:
         result, warnings = [], []
         for path in sorted(self.root.rglob("*.md")):
             try:
+                if "references" in path.parts or "assets" in path.parts:
+                    continue
                 relative = path.relative_to(self.root).as_posix()
                 resolved = self.local_path(relative)
                 if path.stat().st_size > DOCUMENT_LIMIT:
@@ -119,8 +125,8 @@ class SkillCatalog:
                 with resolved.open(encoding="utf-8") as f:
                     header = f.read(HEADER_LIMIT)
                 meta = metadata(header, path.parent.name if path.name == "SKILL.md" else path.stem)
-                # Legacy standalone skills are indexed only with explicit metadata;
-                # arbitrary reference Markdown must not become additional skills.
+                # 历史独立 `.md` 技能文件必须具备显式元数据描述才列入目录；
+                # 防止普通参考文档或 README Markdown 被误当成可执行技能注入列表。
                 if path.name != "SKILL.md":
                     if (path.parent / "SKILL.md").exists() or meta["description"].startswith("未提供"):
                         continue
@@ -149,7 +155,7 @@ class SkillCatalog:
                     warnings.append("用户技能发现扫描达到 2000 条文件记录上限；目录可能不完整")
             except Exception:
                 warnings.append("用户技能 Store 暂不可用；基础技能仍可读取")
-        # IDs are origin-qualified; same name never overwrites another source.
+        # skill_id 带来源前缀（builtin/ 或 user/），防止同名技能彼此静默覆盖。
         return sorted({e["id"]: e for e in result}.values(), key=lambda x: x["id"]), warnings
 
     def locate(self, skill_id):
@@ -182,7 +188,7 @@ class SkillCatalog:
         if origin == "builtin":
             doc = self.local_path(key)
             path = self.local_path(relative, doc.parent) if relative else doc
-            # Do not use a parent skill to read a different nested skill's files.
+            # 隔离保护：禁止借由父级目录技能越界读取嵌套子技能内部的资源文件。
             if relative:
                 parent = path.parent
                 while parent != doc.parent:
@@ -230,12 +236,12 @@ class SkillCatalog:
             try:
                 return json.dumps({"success": True, **fn(**kwargs)}, ensure_ascii=False)
             except Exception as exc:
-                # Do not expose storage errors, file contents or credentials.
+                # 脱敏拦截：禁止将底层存储异常细节、文件路径栈或配置密钥暴露给模型上下文。
                 return json.dumps({"success": False, "error": f"Skill read unavailable ({type(exc).__name__}); check ID, path and file limits."})
 
         @tool
         def list_skills(query: str = "", offset: int = 0, limit: int = 20) -> str:
-            """Search current user's skill metadata, without loading instruction bodies. Page with offset; use returned IDs."""
+            """按关键词搜索并分页浏览当前用户的技能目录元数据（不加载正文指令），后续通过返回的 skill_id 读取详情。"""
             def listing():
                 if offset < 0 or not 1 <= limit <= 30 or len(query) > 200:
                     raise ValueError("Invalid pagination")
@@ -247,7 +253,7 @@ class SkillCatalog:
 
         @tool
         def read_skill(skill_id: str) -> str:
-            """Load the FULL instruction of one selected skill. Read this before using its referenced resources. No execution or permission grants."""
+            """按需加载指定单个技能的完整正文指令（读取引用资源前需先调此工具；只读行为不授予额外写权限或脚本执行权）。"""
             def reading():
                 text, location = self.read(skill_id)
                 return {"skill_id": skill_id, "content": text, "complete": True,
@@ -257,7 +263,7 @@ class SkillCatalog:
 
         @tool
         def read_skill_resource(skill_id: str, path: str, offset: int = 0, max_chars: int = 12000) -> str:
-            """Read a referenced text resource within one skill, on demand. Offset is characters; follow next_offset if incomplete. Does not execute scripts."""
+            """按需分片读取单个技能目录内的文本参考资源（按字符 offset 翻页，超长时按 next_offset 续读；绝不执行任何脚本）。"""
             def reading():
                 if offset < 0 or not 1 <= max_chars <= 16000:
                     raise ValueError("Invalid resource range")

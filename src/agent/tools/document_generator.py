@@ -13,7 +13,6 @@
 - 数据导出 → JSON
 - 会议纪要 → Markdown / HTML
 """
-import os
 import json
 import csv
 import io
@@ -22,7 +21,7 @@ from datetime import datetime
 from langchain_core.tools import tool
 
 from ..log_utils import agent_logger
-from ..backends.sandbox_holder import get_sandbox, has_sandbox
+from ..backends.sandbox_holder import get_sandbox
 
 # 沙箱内输出目录
 SANDBOX_OUTPUT_DIR = "/workspace/output"

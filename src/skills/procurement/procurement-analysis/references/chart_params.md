@@ -61,9 +61,9 @@ generate_chart(
 
 ```json
 [
-  {"supplier": "华胜机械", "price": 25.5, "part": "火花塞"},
-  {"supplier": "恒达配件", "price": 28.0, "part": "火花塞"},
-  {"supplier": "华胜机械", "price": 150.0, "part": "刹车片"}
+  {"supplier": "绿的谐波", "price": 2680, "part": "谐波减速机"},
+  {"supplier": "汇川技术", "price": 860, "part": "伺服电机"},
+  {"supplier": "多摩川", "price": 640, "part": "绝对值编码器"}
 ]
 ```
 

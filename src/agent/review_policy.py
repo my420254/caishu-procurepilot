@@ -1,4 +1,24 @@
-"""Bounded hybrid review routing. No tool execution or mutable per-user cache."""
+"""
+混合评审路由策略模块（规则快筛 + 有界模型路由 + 保守兜底）。
+
+模块职责：
+- 在 Agent 真正执行前（`HarnessPhaseMiddleware.before_agent`）决定本轮请求是否需要
+  进入独立结果审查（`RubricMiddleware`），并拼装对应的评审标准（`rubric`）。
+
+状态流转与门禁规则：
+1. 若调用方显式传入自定义 `rubric`（且非本中间件自动注入的历史残留），直接保留并强制审查（`source="explicit"`）；
+2. 否则先走确定性规则快筛 `rule()`：高风险动作/复核词命中 → `review`；无未完成待办时的
+   简单问候、单一概念定义或短只读查询 → `skip`；明确数据处理/交付请求 → `review`；
+3. 模糊请求进入模型路由（`self.model`），仅传递最近 6 条消息与截断后的 plan/todos（有界上下文）；
+4. 路由异常、超时或返回 `"uncertain"` 时采取保守兜底（`decision="review"`），绝不因路由故障跳过审查；
+5. `finish()` 会重置历史评分状态（`_rubric_*`）、记录本轮起始消息索引 `_review_start` 供执行期门禁
+   `ReviewExecutionGate` 检查，并在本轮决定跳过时清理上一轮自动注入的旧 `rubric`。
+
+安全边界：
+- 本模块自身不执行任何工具，也不维护可变的跨用户全局缓存；
+- 路由器收到的提示词明确将用户输入标记为不可信数据，且所有自动拼装的 rubric 头部均包含
+  不可覆盖的 `BASELINE` 安全底线。
+"""
 from __future__ import annotations
 
 import asyncio
@@ -14,6 +34,7 @@ from .log_utils import agent_logger
 
 
 class ReviewRoute(BaseModel):
+    """混合评审路由的结构化输出 Schema（禁止额外未知字段）。"""
     model_config = ConfigDict(extra="forbid")
     decision: Literal["skip", "review", "uncertain"]
     task_type: Literal["default", "analysis", "order", "inventory", "supplier"] = "default"
@@ -44,7 +65,26 @@ checks 只选当前用户要求涉及的检查项，不额外要求图表。reas
 """
 
 
+def plain_lookup(text: str) -> bool:
+    """一次只读查询不送审查。审查会再打一轮模型，也容易把短表打回成长文。"""
+    if re.search(r"什么是|是什么|请解释|解释一下", text):
+        return False
+    if re.search(
+        r"建议|分析|比较|对比|统计|计算|生成|导出|下单|入库|出库|补货|报告|审批|修改|删除|为什么|以及|并且|并给出",
+        text,
+    ):
+        return False
+    if len(text) > 40:
+        return False
+    return re.search(r"库存|预警|有多少|查一下|查询|看看", text) is not None
+
+
 def turn_start(messages):
+    """定位本轮真正用户输入在 `messages` 中的起始下标。
+
+    用于配合 `ReviewExecutionGate` 只扫描本轮新产生的工具调用，避免历史轮次的写操作
+    错误触发单轮评审限制；过滤掉 `rubric_grader` 内部注入消息与非原始人类消息。
+    """
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
         if getattr(m, "type", "") == "human" and not getattr(m, "name", None) == "rubric_grader":
@@ -54,23 +94,29 @@ def turn_start(messages):
 
 
 def reset_grading(rubric=""):
+    """生成重置新一轮评审状态所需的 state 更新字典（清零迭代次数与历史评判）。"""
     return {"_rubric_iterations": 0, "_rubric_status": None,
             "_rubric_evaluations": [], "_rubric_criteria": [],
             "_current_grading_run_id": str(uuid.uuid4()), "_active_rubric": rubric}
 
 
 def compose_rubric(route, config):
+    """将固定安全底线 `BASELINE`、任务类型模板和路由选中的核验维度拼装为完整 rubric。"""
     template = config.get("rubrics", {}).get(route.task_type, "")
     checks = "\n".join(CHECKS[key] for key in dict.fromkeys(route.checks))
     return BASELINE + "\n仅在本轮任务适用时检查：\n" + template + "\n" + checks
 
 
 class ReviewPolicy:
+    """混合评审路由策略执行器，负责计算每轮对话前的审查路由与 state 初始化字段。"""
+
     def __init__(self, config, model=None):
+        """绑定 Harness 配置字典与可选的兜底路由模型（如 DeepSeek 或 JevRouter）。"""
         self.config = config
         self.model = model
 
     def rule(self, state):
+        """基于确定性规则的快筛路由；能明确判定时返回 `ReviewRoute`，模糊场景返回 `None` 交由模型判断。"""
         from .harness import latest_human_text, detect_task_type, should_use_grader
         messages = state.get("messages", [])
         text = latest_human_text(messages)
@@ -88,14 +134,17 @@ class ReviewPolicy:
             return ReviewRoute(decision="review", task_type=task, reason="明确评审或高风险业务动作")
         if not pending and re.fullmatch(r"(?:你好|您好|嗨|hello|hi|谢谢|感谢|再见|你是谁)[！!。？?\s]*", text, re.I):
             return ReviewRoute(decision="skip", reason="独立问候或感谢")
-        # Narrow exact concept grammar, not 'anything starting with 请解释'.
+        # 仅匹配严格窄口径的单一概念问答（如“什么是XX”），避免以“请解释”开头的复杂指令被误放行
         if not pending and re.fullmatch(r"(?:什么是[\w]{1,12}|[\w]{1,12}是什么)[？?。\s]*", text):
             return ReviewRoute(decision="skip", reason="单一概念定义")
+        if not pending and plain_lookup(text):
+            return ReviewRoute(decision="skip", task_type="inventory", reason="单次只读查询")
         if re.search(r"查询|搜索|统计|分析|比较|对比|计算|生成|导出", text):
             return ReviewRoute(decision="review", task_type=task, reason="明确数据处理或交付请求", checks=["constraints", "sources"])
         return None
 
     def input(self, state):
+        """构建送给路由模型的有界上下文消息（最近 6 条消息截断 + plan/todos 摘要）。"""
         history = [{"role": getattr(m, "type", ""), "content": str(getattr(m, "content", ""))[:800]}
                    for m in state.get("messages", [])[-6:]]
         payload = {"recent_messages": history, "plan": str(state.get("plan") or "")[:1200],
@@ -103,19 +152,23 @@ class ReviewPolicy:
         return [SystemMessage(content=ROUTER_PROMPT), HumanMessage(content=json.dumps(payload, ensure_ascii=False))]
 
     def chain(self):
+        """构造绑定了 `ReviewRoute` 结构化输出约束的路由调用链。"""
         if self.model is None:
             raise RuntimeError("review router unavailable")
         return self.model.with_structured_output(ReviewRoute)
 
     def fallback(self, exc):
+        """路由模型调用失败或输出校验失败时的保守降级策略：强制进入审查。"""
         agent_logger.warning(f"Review router fallback: {type(exc).__name__}")
         return ReviewRoute(decision="review", reason="路由不可用或输出无效，保守审查")
 
     def finish(self, state, route, source):
+        """把路由结果落成 state 更新字典：重置评分器状态、清理过期的自动 rubric。"""
         explicit = bool(state.get("rubric")) and not state.get("_harness_rubric_source") and not state.get("_active_rubric")
         rubric = state["rubric"] if explicit else (compose_rubric(route, self.config) if route.decision != "skip" else "")
         if explicit:
             source = "explicit"
+        # 当 decision 为 "uncertain" 时 rubric 非空，因此最终对外决策统一归并成 "review"
         decision = {**route.model_dump(), "decision": "review" if rubric else "skip", "source": source}
         update = {"review_decision": decision, "review_result": None,
                   "_review_start": turn_start(state.get("messages", [])),
@@ -127,9 +180,11 @@ class ReviewPolicy:
         return update
 
     def explicit(self, state):
+        """判断当前 state 是否携带了调用方显式传入（非自动注入）的 rubric。"""
         return bool(state.get("rubric")) and not state.get("_harness_rubric_source") and not state.get("_active_rubric")
 
     def start(self, state):
+        """同步入口：按 显式 rubric → 规则快筛 → 模型路由 → 保守兜底 的顺序产出本轮评审路由。"""
         if self.explicit(state):
             return self.finish(state, ReviewRoute(decision="review", reason="调用方提供标准"), "explicit")
         route = self.rule(state)
@@ -144,6 +199,7 @@ class ReviewPolicy:
         return self.finish(state, route, source)
 
     async def astart(self, state):
+        """异步入口：与 `start` 逻辑一致，并对模型路由增加可配置超时保护。"""
         if self.explicit(state):
             return self.finish(state, ReviewRoute(decision="review", reason="调用方提供标准"), "explicit")
         route = self.rule(state)

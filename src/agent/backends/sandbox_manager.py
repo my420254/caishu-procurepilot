@@ -2,10 +2,10 @@
 沙箱生命周期管理（Harness 五态模型）
 
 五态流转：
-┌─────────┐    认领     ┌─────────┐    持久化    ┌────────────┐
-│  预热池  │ ──────────→ │  已认领  │ ──────────→ │ MongoDB缓存 │
-│ (WARM)  │             │ (CLAIMED)│             │  (CACHED)  │
-└─────────┘             └─────────┘             └────────────┘
+┌─────────┐    认领     ┌─────────┐    持久化    ┌───────────────┐
+│  预热池  │ ──────────→ │  已认领  │ ──────────→ │ PostgreSQL缓存 │
+│ (WARM)  │             │ (CLAIMED)│             │   (CACHED)    │
+└─────────┘             └─────────┘             └───────────────┘
      ↑                       │
      │ 补充预热               │ 故障/超时
      │                       ↓
@@ -16,11 +16,10 @@
 
 设计要点：
 - 预热池保持 N 个空闲容器，认领时 < 100ms
-- MongoDB 持久化 user→container 映射，服务重启不丢失
+- PostgreSQL 持久化 user→container 映射，服务重启不丢失
 - 健康检查 + 自动重建故障容器
 - 超时回收闲置沙箱（默认 30 分钟）
 """
-import time
 import threading
 import uuid
 from typing import Dict, Optional
@@ -40,7 +39,7 @@ from ..observability import measured
 class SandboxState:
     WARM = "warm"           # 预热池中的空闲容器
     CLAIMED = "claimed"     # 已分配给用户
-    CACHED = "cached"       # 已持久化到 MongoDB
+    CACHED = "cached"       # 已持久化到 PostgreSQL
     CREATING = "creating"   # 正在创建中
     DESTROYED = "destroyed" # 已销毁
 
@@ -83,7 +82,7 @@ class SandboxEntry:
         return self.sandbox.ping()
 
     def to_dict(self) -> dict:
-        """序列化为字典（用于 MongoDB 存储）"""
+        """序列化为字典（用于 PostgreSQL JSONB 存储）"""
         return {
             "container_name": self.container_name,
             "container_id": self.container_id,
@@ -107,7 +106,7 @@ class SandboxManager:
     核心职责：
     1. 预热池管理：保持 N 个空闲容器随时可用
     2. 认领机制：用户请求时从预热池快速分配
-    3. MongoDB 缓存：持久化 user→container 映射
+    3. PostgreSQL 缓存：持久化 user→container 映射
     4. 自动新建：预热池空时按需创建
     5. 超时回收 + 故障自动重建
     """
@@ -130,8 +129,8 @@ class SandboxManager:
         self._initialized = True
 
         # --- 核心状态 ---
-        self._entries: Dict[str, SandboxEntry] = {}   # container_name → entry
-        self._user_map: Dict[str, str] = {}           # user_id → container_name
+        self._entries: Dict[str, SandboxEntry] = {}   # 容器名 -> SandboxEntry 元数据条目
+        self._user_map: Dict[str, str] = {}           # 用户 ID -> 当前绑定容器名
         self._warm_creating = 0                        # 避免并发补池超量创建
 
         # --- 配置 ---
@@ -211,7 +210,7 @@ class SandboxManager:
 
         优先级：
         1. 已有且健康 → 直接返回
-        2. MongoDB 有缓存且健康 → 恢复
+        2. PostgreSQL 有缓存且健康 → 恢复
         3. 预热池有空闲 → 认领
         4. 新建容器
         """
@@ -232,7 +231,7 @@ class SandboxManager:
                     self._remove_entry(entry)
 
         # 2. 服务重启后优先恢复已有容器，避免先认领预热容器导致旧容器孤儿化。
-        restored = self._restore_from_mongodb(user_id)
+        restored = self._restore_from_postgres(user_id)
         if restored:
             return restored
 
@@ -262,8 +261,8 @@ class SandboxManager:
                         f"Claimed warm sandbox {entry.container_name} for {user_id}"
                     )
 
-                    # 异步持久化到 MongoDB
-                    self._persist_to_mongodb(entry)
+                    # 持久化到 PostgreSQL
+                    self._persist_to_postgres(entry)
 
                     # 补充预热池
                     threading.Thread(
@@ -323,55 +322,57 @@ class SandboxManager:
                 pass
             return raced_entry.sandbox
 
-        self._persist_to_mongodb(entry)
+        self._persist_to_postgres(entry)
         sandbox_logger.info(f"New sandbox created for {user_id}: {name}")
         return sandbox
 
     # ============================================================
-    # MongoDB 缓存（持久化 user→container 映射）
+    # PostgreSQL 缓存（持久化 user→container 映射）
     # ============================================================
 
-    def _persist_to_mongodb(self, entry: SandboxEntry):
-        """将沙箱映射持久化到 MongoDB"""
+    def _persist_to_postgres(self, entry: SandboxEntry):
+        """将沙箱映射持久化到 PostgreSQL"""
         try:
-            from pymongo import MongoClient
-            import os
-            mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-            db_name = os.getenv("MONGODB_DB_NAME", "erp_agent")
+            from psycopg.types.json import Jsonb
+            from ...api_view.web_config import ensure_agent_tables, get_pg_pool
 
-            client = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)
-            db = client[db_name]
-
-            db.sandbox_cache.update_one(
-                {"user_id": entry.user_id},
-                {"$set": entry.to_dict()},
-                upsert=True,
-            )
+            pool = get_pg_pool()
+            ensure_agent_tables(pool)
+            with pool.connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO agent_sandbox_cache (user_id, container_name, payload, updated_at)
+                    VALUES (%s, %s, %s, NOW())
+                    ON CONFLICT (user_id) DO UPDATE
+                    SET container_name = EXCLUDED.container_name,
+                        payload = EXCLUDED.payload,
+                        updated_at = NOW()
+                    """,
+                    (entry.user_id, entry.container_name, Jsonb(entry.to_dict())),
+                )
             entry.state = SandboxState.CACHED
-            client.close()
             sandbox_logger.debug(f"Persisted sandbox cache for {entry.user_id}")
         except Exception as e:
             sandbox_logger.warning(f"Failed to persist sandbox cache: {e}")
 
-    def _restore_from_mongodb(self, user_id: str) -> Optional[CustomOpenSandbox]:
-        """从 MongoDB 恢复沙箱映射"""
+    def _restore_from_postgres(self, user_id: str) -> Optional[CustomOpenSandbox]:
+        """从 PostgreSQL 恢复沙箱映射"""
         try:
-            from pymongo import MongoClient
-            import os
             import docker
-            mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-            db_name = os.getenv("MONGODB_DB_NAME", "erp_agent")
+            from ...api_view.web_config import ensure_agent_tables, get_pg_pool
 
-            client = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)
-            db = client[db_name]
+            pool = get_pg_pool()
+            ensure_agent_tables(pool)
+            with pool.connection() as conn:
+                row = conn.execute(
+                    "SELECT container_name FROM agent_sandbox_cache WHERE user_id = %s",
+                    (user_id,),
+                ).fetchone()
 
-            doc = db.sandbox_cache.find_one({"user_id": user_id})
-            client.close()
-
-            if not doc:
+            if not row:
                 return None
 
-            container_name = doc.get("container_name", "")
+            container_name = str(row[0] or "")
             sandbox_logger.info(
                 f"Found cached sandbox mapping: {user_id} -> {container_name}"
             )
@@ -394,7 +395,7 @@ class SandboxManager:
                         self._user_map[user_id] = container_name
 
                     sandbox_logger.info(
-                        f"Restored sandbox from MongoDB cache: {container_name}"
+                        f"Restored sandbox from PostgreSQL cache: {container_name}"
                     )
                     return sandbox
                 else:
@@ -402,34 +403,34 @@ class SandboxManager:
                     sandbox_logger.info(
                         f"Cached container not running ({container.status}), cleaning cache"
                     )
-                    self._cleanup_mongodb_cache(user_id)
+                    self._cleanup_postgres_cache(user_id)
             except docker.errors.NotFound:
                 sandbox_logger.info(
                     f"Cached container not found, cleaning cache"
                 )
-                self._cleanup_mongodb_cache(user_id)
+                self._cleanup_postgres_cache(user_id)
             finally:
                 docker_client.close()
 
         except Exception as e:
-            sandbox_logger.warning(f"Failed to restore from MongoDB cache: {e}")
+            sandbox_logger.warning(f"Failed to restore from PostgreSQL cache: {e}")
 
         return None
 
-    def _cleanup_mongodb_cache(self, user_id: str):
-        """清理 MongoDB 中的无效缓存"""
+    def _cleanup_postgres_cache(self, user_id: str):
+        """清理 PostgreSQL 中的无效缓存"""
         try:
-            from pymongo import MongoClient
-            import os
-            mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-            db_name = os.getenv("MONGODB_DB_NAME", "erp_agent")
+            from ...api_view.web_config import ensure_agent_tables, get_pg_pool
 
-            client = MongoClient(mongo_uri, serverSelectionTimeoutMS=3000)
-            db = client[db_name]
-            db.sandbox_cache.delete_one({"user_id": user_id})
-            client.close()
+            pool = get_pg_pool()
+            ensure_agent_tables(pool)
+            with pool.connection() as conn:
+                conn.execute(
+                    "DELETE FROM agent_sandbox_cache WHERE user_id = %s",
+                    (user_id,),
+                )
         except Exception as e:
-            sandbox_logger.warning(f"Failed to cleanup MongoDB cache: {e}")
+            sandbox_logger.warning(f"Failed to cleanup PostgreSQL cache: {e}")
 
     # ============================================================
     # 重建 / 销毁
@@ -460,7 +461,7 @@ class SandboxManager:
             if container_name and container_name in self._entries:
                 entry = self._entries[container_name]
                 self._remove_entry(entry)
-                self._cleanup_mongodb_cache(user_id)
+                self._cleanup_postgres_cache(user_id)
                 sandbox_logger.info(f"Sandbox destroyed for user: {user_id}")
 
     def destroy_all(self):
@@ -497,7 +498,7 @@ class SandboxManager:
                         self._remove_entry(entry)
                         if user_id:
                             self._user_map.pop(user_id, None)
-                            self._cleanup_mongodb_cache(user_id)
+                            self._cleanup_postgres_cache(user_id)
 
     # ============================================================
     # 健康检查

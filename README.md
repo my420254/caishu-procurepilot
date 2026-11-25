@@ -1,12 +1,12 @@
 # ERP 智能采购助手 — Harness Engineering 架构
 
-> 基于 DeepAgent + LangGraph + MCP 协议的摩托车零部件采购智能助手，严格遵循 **Harness Engineering** 架构思想（Planning → Executing → Review → Result）。
+> 基于 DeepAgent + LangGraph + MCP 的试验台公开备件采购助手。采购服务用 Go 实现。目录是市售谐波减速机、伺服电机和编码器，不是单位内部数据。
 
 ---
 
 ## 项目简介
 
-本项目是一个面向摩托车零部件采购管理场景的 **AI Agent 系统**。通过 DeepSeek 模型驱动的智能体，与已部署的 Java ERP 后端进行交互，实现：
+本项目是一个面向试验台公开备件采购的 **AI Agent 系统**。通过 DeepSeek 模型驱动的智能体，与 Go 采购服务交互，实现：
 
 - 供应商智能分析（信用评级、供货能力对比）
 - 采购订单全生命周期管理（创建/修改/审批）
@@ -25,7 +25,7 @@
 - **覆盖范围**：记录锁等待、首个用户可见 Token、结束状态、模型 Token、工具与审查决策、Grader 事件、HITL 中断/恢复、WARM 注入字符数、Skills 读取与目录耗时，以及沙箱创建/认领/健康与恢复耗时。
 - **评测接入与历史导入**：36 条业务用例与 800 条路由合成样本以固定指标导入，统一标记 `historical_import`，不伪装为新执行，也不发送正文。
 - **真实模型业务验收**：模拟 ERP 环境下，12 类场景 × 3 变体共 36 条用例通过 36/36；记录 136 次模型响应，input 1,094,492 / output 30,267 tokens；单用例 P95 18.4 秒，审批前写入 0 次。
-- **真实链路与能力测试**：启动真实 FastAPI、MongoDB、Docker 与 MCP（23 个工具）完成 HTTP 流式冒烟；另通过真实 FastAPI → Agent → 模型 → MCP → Java ERP 完成 9 项能力测试，定位并修复 SSE 遗漏 `__interrupt__` 的问题，真实订单审批通过/拒绝复测通过，87 项组件回归通过。
+- **真实链路与能力测试**：启动真实 FastAPI、MongoDB、Docker 与 MCP（23 个工具）完成 HTTP 流式冒烟；另通过真实 FastAPI → Agent → 模型 → MCP → Go 采购服务完成 9 项能力测试，定位并修复 SSE 遗漏 `__interrupt__` 的问题，真实订单审批通过/拒绝复测通过，87 项组件回归通过。
 
 见 [Langfuse 接入说明](docs/LANGFUSE.md)、[真实模型验收记录](docs/LANGFUSE_LIVE_EVALUATION_20261023.md)、[Agent 能力实测](docs/AGENT_LIVE_TESTS_20261023.md)。
 
@@ -125,7 +125,7 @@ TYPESAFE_MODEL=jev-1.13.0
 | **MCP 协议** | FastMCP + SSE | Agent ↔ ERP 的工具桥接层 |
 | **Web 框架** | FastAPI + Uvicorn | SSE 流式响应 |
 | **前端** | Next.js 16 + React 19 + TailwindCSS 4 | 流式对话 UI + 中断交互 |
-| **数据库** | MongoDB (Motor/Pymongo) | 会话/消息/Store 持久化 |
+| **数据库** | PostgreSQL (`psycopg3` + `langgraph-checkpoint-postgres`) | 业务账本 + Checkpoint / Store / 会话 / 沙箱映射统一持久化 |
 | **沙箱** | Docker SDK + 7 层安全防护 | 隔离代码执行环境 |
 | **图表** | Matplotlib + Pandas | 26 种图表生成 |
 | **语言** | Python 3.11+ / TypeScript | 后端 Python，前端 TypeScript |
@@ -143,7 +143,7 @@ TYPESAFE_MODEL=jev-1.13.0
 ┌────────────────────────────▼────────────────────────────────────┐
 │              Backend API (FastAPI :8000)                          │
 │   chat.py (SSE流) + history.py (会话CRUD) + agent_loader.py      │
-│   MongoDBStore + MongoDBSaver (生产级持久化)                      │
+│   PostgresKVStore + AsyncPostgresSaver (统一 PostgreSQL 持久化)   │
 └────────────────────────────┬────────────────────────────────────┘
                              │
 ┌────────────────────────────▼────────────────────────────────────┐
@@ -166,8 +166,8 @@ TYPESAFE_MODEL=jev-1.13.0
 └────────────────────────────┬────────────────────────────────────┘
                              │ HTTP REST
 ┌────────────────────────────▼────────────────────────────────────┐
-│              Java ERP 后端 (:8081)                                │
-│              http://localhost:8081（可替换为你的 ERP 地址）         │
+│              Go 采购服务 (:8081)                                  │
+│              http://localhost:8081                                 │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -419,8 +419,7 @@ DEEPSEEK_RESPONSES_URL=https://api.deepseek.com/responses
 # MongoDB 连接
 MONGODB_URI=mongodb://localhost:27017
 
-# Java ERP 后端地址
-# 若没有自己的 ERP 服务，可先保留占位地址，联网搜索和基础对话仍可启动
+# Go 采购服务地址
 ERP_BASE_URL=http://localhost:8081
 
 # MCP Server 地址（本地）

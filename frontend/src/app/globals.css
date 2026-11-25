@@ -87,14 +87,16 @@ body {
 }
 .markdown-body table {
   border-collapse: collapse;
-  width: 100%;
-  margin: 0.75em 0;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
 }
 .markdown-body th,
 .markdown-body td {
   border: 1px solid var(--border);
-  padding: 0.5em 0.75em;
+  padding: 0.4em 0.7em;
   text-align: left;
+  white-space: nowrap;
 }
 .markdown-body th {
   background: #f9fafb;

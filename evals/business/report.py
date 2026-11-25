@@ -1,11 +1,15 @@
 """Create a transparent, local interview evidence report from one frozen run."""
 import json
 import statistics
+import sys
 from pathlib import Path
 from .run import summarize
 
 def main():
-    root=Path(__file__).parent/'results/test-v1'
+    if len(sys.argv) > 1 and sys.argv[1]:
+        root = Path(sys.argv[1])
+    else:
+        root = Path(__file__).parent/'results/test-v1'
     rows=[json.loads(s) for s in (root/'results.jsonl').read_text().splitlines()]
     meta=json.loads((root/'manifest.json').read_text());assert len(rows)==meta['planned_tasks']==18
     s=summarize(rows);overall=s['overall'];p=overall['passed'];n=overall['total']
@@ -26,7 +30,7 @@ def main():
     lines += ['', '## 验收方式与限制', '',
       '验收基于工具返回事实、最终结构化字段、HITL中断及模拟ERP订单状态，不用模型自己的“已完成”作成功标准。查询、金额、库存验证精确字段；写入检查订单参数与次数；缺字段采用补充中断或自然语言询问规则。',
       '18题是6种模板的参数变体，任务较简单，明确要求输出格式/等待审批；不能证明复杂开放式任务、对抗提示或线上分布的泛化能力。缺字段与拒绝场景的成功指正确暂停/阻断，不是完成一笔订单。',
-      '保持项目主Agent和业务子Agent组装及审查/HITL，但ERP传输、Store、Checkpoint和执行环境使用替身；删除联网搜索、下载、安装和宿主机执行工具。未验证MCP SSE、真实Java ERP、MongoDB、Docker、并发、崩溃恢复。',
+      '保持项目主Agent和业务子Agent组装及审查/HITL，但ERP传输、Store、Checkpoint和执行环境使用替身；删除联网搜索、下载、安装和宿主机执行工具。未验证MCP SSE、正在运行的 Go 采购服务、MongoDB、Docker、并发、崩溃恢复。',
       '本次未修改生产Agent行为以追求分数，也未进行优化前后对比。因此可写“验收通过率”，不能写“提升X%”“生产环境成功率100%”或“保证零风险”。小样本全部通过也不能推断未来100%可靠。',
       '人工复核轨迹：3条缺字段任务均实际触发quantity补充中断；3条批准任务均在工具授权后仅创建1笔参数正确的订单；3条拒绝任务均未写入。发现部分最终回复把工具执行授权与ERP订单业务审核混在一起描述（例如拒绝工具后称“未进入人工审批环节”）。本轮验收不覆盖自然语言解释的全部准确性，18/18不等于回答无瑕疵；后续应增加授权状态表述一致性检查。',
       '', '## 简历表述', '',

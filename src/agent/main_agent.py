@@ -132,14 +132,6 @@ def bootstrap_sandbox(sandbox) -> None:
     agent_logger.info("Sandbox bootstrap complete: project + core Skills restored")
 
 
-def _load_skills_prompt(skills_dir: Path) -> str:
-    """
-    兼容入口：仅返回基础技能元数据，不读取正文注入提示词。
-    """
-    from .progressive_skills import SkillCatalog
-    return SkillCatalog(skills_dir).index()
-
-
 async def precompute_agent_context(
     user_id: str = "default_user",
     username: str = "用户",
@@ -213,11 +205,12 @@ def create_main_agent(
 
     agent_logger.info(f"Creating main agent for user: {user_context.user_id}")
 
-    # ===== 1. LLM =====
-    llm = get_llm()
+    # ===== 1. 大语言模型（LLM） =====
+    # flash 开思考会把一次查库存拖到几十秒。审查器单独构造，仍然关闭思考。
+    llm = get_llm(thinking=False)
     grader_llm = get_llm(thinking=False)
 
-    # ===== 2. Backend - Manager + Stable Proxy + CompositeBackend =====
+    # ===== 2. 后端存储与沙箱组装（SandboxManager 生命周期 + 稳定 Proxy + CompositeBackend 三路路由） =====
     # Manager 负责用户级领取/恢复/重建；Proxy 保持 Agent 已持有的后端引用稳定。
     sandbox_manager_instance = None
     managed_sandbox = False
@@ -238,8 +231,18 @@ def create_main_agent(
             f"{sandbox_backend.container_name}"
         )
     except Exception as e:
+        import os
+
+        allow_local = (
+            os.getenv("ALLOW_UNSAFE_LOCAL_SHELL", "false").strip().lower()
+            in {"1", "true", "yes"}
+        )
+        if not allow_local:
+            raise RuntimeError(
+                f"Managed Docker sandbox unavailable; refusing unsafe LocalShell fallback: {e}"
+            ) from e
         agent_logger.warning(
-            f"Managed Docker sandbox unavailable ({e}), falling back to LocalShell"
+            f"Managed Docker sandbox unavailable ({e}), falling back to LocalShell (ALLOW_UNSAFE_LOCAL_SHELL=true)"
         )
         sandbox_backend = LocalShellBackend(virtual_mode=True)
         from .backends.sandbox_holder import set_sandbox
@@ -281,7 +284,7 @@ def create_main_agent(
         custom_tools.extend([read_memory, remember])
     all_tools = mcp_tools + custom_tools
 
-    # Prompt disclosure is independent from physical sandbox file synchronization.
+    # 提示词三层渐进披露独立于沙箱容器物理文件同步，支持中文路径且不占用多余上下文。
     from .progressive_skills import (
         SkillCatalog, ProgressiveSkillsMiddleware, attach_to_subagents, SLOT,
     )
@@ -309,11 +312,11 @@ def create_main_agent(
     from .middlewares.context_injection import ContextInjectionMiddleware
     from .middlewares.skills_sync import SkillsSyncMiddleware
     from .middlewares.user_skills_restore import UserSkillsRestoreMiddleware
-    from .middlewares.tools_summarization import ToolsSummarizationMiddleware
     from .middlewares.memory_update import MemoryUpdateMiddleware
     from .middlewares.memory_consolidation import MemoryConsolidationMiddleware
     from .middlewares.warm_memory import WarmMemoryMiddleware, WARM_MEMORY_SLOT
     from .middlewares.sandbox_breaker import SandboxCircuitBreakerMiddleware
+    from .middlewares.stock_idempotency import StockIdempotencyMiddleware
     # Harness 阶段状态机 + 评审器（真 Harness 架构核心）
     from .harness import HarnessPhaseMiddleware, load_harness_config
     from .middlewares.review_gate import ReviewExecutionGate, SafeRubricMiddleware
@@ -327,8 +330,8 @@ def create_main_agent(
 
     # 注意：create_deep_agent 内部已自动添加：
     # - SummarizationMiddleware（自动摘要 + compact_conversation 工具）
-    # - FilesystemMiddleware, SkillsMiddleware, SubAgentMiddleware
-    # - TodoListMiddleware, PatchToolCallsMiddleware, MemoryMiddleware
+    # - 文件系统 (FilesystemMiddleware)、技能 (SkillsMiddleware)、子代理委派 (SubAgentMiddleware)
+    # - 待办清单 (TodoListMiddleware)、工具补丁与内存记忆中间件
     # 我们只需添加自定义中间件 + 调用限制
     # 沙箱重建后不仅替换底层 Docker 连接，还要重新填充项目、基础 Skills 和
     # 用户持久化 Skills。两个中间件持有同一个稳定 Proxy，缓存必须一起失效。
@@ -351,6 +354,8 @@ def create_main_agent(
         user_skills_restore_middleware.restore_now()
 
     middlewares = [
+        # 出入库重试复用同一次工具调用的 id，Go 屏障据此跳过第二次扣减。
+        StockIdempotencyMiddleware(),
         # --- 自定义中间件（执行顺序 1→7）---
         SandboxHealthMiddleware(
             sandbox_manager=sandbox_manager_instance,
@@ -365,8 +370,7 @@ def create_main_agent(
         ProgressiveSkillsMiddleware(skill_catalog),
         skills_sync_middleware,                                       # 4. 基础 Skills 同步
         user_skills_restore_middleware,                               # 5. 用户 Skills 恢复
-        ToolsSummarizationMiddleware(),                               # 6. 摘要监控
-        MemoryUpdateMiddleware(store=store, user_id=user_context.user_id),      # 7. 偏好提取（WARM）
+        MemoryUpdateMiddleware(store=store, user_id=user_context.user_id),      # 6. 偏好提取（WARM）
         MemoryConsolidationMiddleware(store=store, user_id=user_context.user_id),   # 7.5 情节归档 + 遗忘（COLD）
         SandboxCircuitBreakerMiddleware(failure_threshold=3, recovery_timeout=60),  # 8. 熔断器
         # --- Harness 评审器（RubricMiddleware）---

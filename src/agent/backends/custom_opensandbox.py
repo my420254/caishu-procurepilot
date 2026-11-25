@@ -3,20 +3,22 @@ Docker 沙箱后端
 继承 deepagents BaseSandbox，通过 Docker SDK 在隔离容器中执行命令和操作文件。
 容器名: erp-sandbox（由 SandboxManager 管理）.
 """
-import docker
+
 import base64
 import io
 import tarfile
-import json
-from typing import Optional
 
-from deepagents.backends.sandbox import (
-    BaseSandbox, ExecuteResponse,
-    FileDownloadResponse, FileUploadResponse,
-)
+import docker
 from deepagents.backends import DEFAULT_EXECUTE_TIMEOUT
-from ..log_utils import sandbox_logger
+from deepagents.backends.sandbox import (
+    BaseSandbox,
+    ExecuteResponse,
+    FileDownloadResponse,
+    FileUploadResponse,
+)
+
 from ..config import SANDBOX_WORK_DIR
+from ..log_utils import sandbox_logger
 
 
 class CustomOpenSandbox(BaseSandbox):
@@ -41,7 +43,7 @@ class CustomOpenSandbox(BaseSandbox):
         self._container_name = container_name
         self._work_dir = work_dir
         self._default_timeout = timeout
-        self._client: Optional[docker.DockerClient] = None
+        self._client: docker.DockerClient | None = None
         self._container = None
         self._connect()
 
@@ -130,9 +132,7 @@ class CustomOpenSandbox(BaseSandbox):
             # 合并输出
             output_parts = []
             if stdout:
-                output_parts.append(
-                    stdout.decode("utf-8", errors="replace")
-                )
+                output_parts.append(stdout.decode("utf-8", errors="replace"))
             if stderr:
                 stderr_text = stderr.decode("utf-8", errors="replace")
                 if stderr_text.strip():
@@ -156,7 +156,7 @@ class CustomOpenSandbox(BaseSandbox):
         except Exception as e:
             sandbox_logger.error(f"Docker exec failed: {e}")
             return ExecuteResponse(
-                output=f"[执行错误] {str(e)}",
+                output=f"[执行错误] {e!s}",
                 exit_code=-1,
             )
 
@@ -194,7 +194,7 @@ class CustomOpenSandbox(BaseSandbox):
             resp = self.execute(f"echo '{encoded}' | base64 -d > '{path}'")
 
         if resp.exit_code != 0:
-            raise IOError(f"Cannot write file: {path} — {resp.output}")
+            raise OSError(f"Cannot write file: {path} — {resp.output}")
         return f"OK: {path}"
 
     def list_dir(self, path: str = ".") -> list[str]:
@@ -202,7 +202,9 @@ class CustomOpenSandbox(BaseSandbox):
         resp = self.execute(f"ls -1 '{path}'")
         if resp.exit_code != 0:
             raise FileNotFoundError(f"Cannot list dir: {path} — {resp.output}")
-        items = [line.strip() for line in resp.output.strip().split("\n") if line.strip()]
+        items = [
+            line.strip() for line in resp.output.strip().split("\n") if line.strip()
+        ]
         return items
 
     def file_exists(self, path: str) -> bool:
@@ -225,10 +227,14 @@ class CustomOpenSandbox(BaseSandbox):
 
     def glob(self, pattern: str, base_path: str = ".") -> list[str]:
         """文件模式匹配（支持递归）"""
-        resp = self.execute(f"find '{base_path}' -path '{pattern}' -type f 2>/dev/null | head -200")
+        resp = self.execute(
+            f"find '{base_path}' -path '{pattern}' -type f 2>/dev/null | head -200"
+        )
         if resp.exit_code != 0:
             return []
-        return [line.strip() for line in resp.output.strip().split("\n") if line.strip()]
+        return [
+            line.strip() for line in resp.output.strip().split("\n") if line.strip()
+        ]
 
     def grep(self, pattern: str, path: str = ".", recursive: bool = True) -> list[str]:
         """在文件中搜索文本模式"""
@@ -236,34 +242,36 @@ class CustomOpenSandbox(BaseSandbox):
         resp = self.execute(f"grep {flag} '{pattern}' '{path}' 2>/dev/null | head -100")
         if resp.exit_code != 0:
             return []
-        return [line.strip() for line in resp.output.strip().split("\n") if line.strip()]
+        return [
+            line.strip() for line in resp.output.strip().split("\n") if line.strip()
+        ]
 
     def mkdir(self, path: str) -> str:
         """创建目录（含父目录）"""
         resp = self.execute(f"mkdir -p '{path}'")
         if resp.exit_code != 0:
-            raise IOError(f"Cannot mkdir: {path} — {resp.output}")
+            raise OSError(f"Cannot mkdir: {path} — {resp.output}")
         return f"OK: {path}"
 
     def rm(self, path: str) -> str:
         """删除文件或目录"""
         resp = self.execute(f"rm -rf '{path}'")
         if resp.exit_code != 0:
-            raise IOError(f"Cannot rm: {path} — {resp.output}")
+            raise OSError(f"Cannot rm: {path} — {resp.output}")
         return f"OK: removed {path}"
 
     def cp(self, src: str, dst: str) -> str:
         """复制文件或目录"""
         resp = self.execute(f"cp -r '{src}' '{dst}'")
         if resp.exit_code != 0:
-            raise IOError(f"Cannot cp: {src} -> {dst} — {resp.output}")
+            raise OSError(f"Cannot cp: {src} -> {dst} — {resp.output}")
         return f"OK: {src} -> {dst}"
 
     def mv(self, src: str, dst: str) -> str:
         """移动文件或目录"""
         resp = self.execute(f"mv '{src}' '{dst}'")
         if resp.exit_code != 0:
-            raise IOError(f"Cannot mv: {src} -> {dst} — {resp.output}")
+            raise OSError(f"Cannot mv: {src} -> {dst} — {resp.output}")
         return f"OK: {src} -> {dst}"
 
     def cat(self, path: str) -> str:
@@ -351,11 +359,19 @@ class CustomOpenSandbox(BaseSandbox):
                 resp = self.execute(f"base64 '{path}'")
                 if resp.exit_code == 0 and resp.output.strip():
                     content = base64.b64decode(resp.output.strip())
-                    results.append(FileDownloadResponse(path=path, content=content, error=None))
+                    results.append(
+                        FileDownloadResponse(path=path, content=content, error=None)
+                    )
                 else:
-                    results.append(FileDownloadResponse(path=path, content=None, error="file_not_found"))
+                    results.append(
+                        FileDownloadResponse(
+                            path=path, content=None, error="file_not_found"
+                        )
+                    )
             except Exception as e:
-                results.append(FileDownloadResponse(path=path, content=None, error=str(e)))
+                results.append(
+                    FileDownloadResponse(path=path, content=None, error=str(e))
+                )
         return results
 
     def download_file_to_host(self, remote_path: str, local_path: str) -> str:
@@ -363,6 +379,7 @@ class CustomOpenSandbox(BaseSandbox):
         try:
             content = self.read_file_bytes(remote_path)
             from pathlib import Path
+
             Path(local_path).parent.mkdir(parents=True, exist_ok=True)
             Path(local_path).write_bytes(content)
             return f"OK: {remote_path} -> {local_path}"
@@ -393,6 +410,7 @@ class CustomOpenSandbox(BaseSandbox):
     def upload_directory(self, local_dir: str, remote_dir: str) -> str:
         """上传整个目录到沙箱（tar 打包传输）"""
         from pathlib import Path
+
         local_path = Path(local_dir)
         if not local_path.exists():
             return f"Error: local directory not found: {local_dir}"

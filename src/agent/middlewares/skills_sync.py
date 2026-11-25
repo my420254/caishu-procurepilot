@@ -20,7 +20,6 @@ Skill 标准结构：
 """
 import asyncio
 import hashlib
-import os
 from pathlib import Path
 from typing import Any
 
@@ -127,7 +126,7 @@ class SkillsSyncMiddleware(AgentMiddleware):
             return
 
         # 扫描本地文件
-        current_files: dict[str, str] = {}  # rel_path → hash
+        current_files: dict[str, str] = {}  # 映射: 相对路径 -> 文件内容 MD5 哈希
         for file_path in self._skills_dir.rglob("*"):
             if file_path.is_file() and not self._should_skip(file_path):
                 rel_path = str(file_path.relative_to(self._skills_dir))

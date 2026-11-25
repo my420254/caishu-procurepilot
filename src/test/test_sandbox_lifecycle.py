@@ -27,7 +27,7 @@ from src.agent.config import skills_store_namespace
 from src.agent.middlewares.sandbox_health import SandboxHealthMiddleware
 from src.agent.middlewares.skills_sync import SkillsSyncMiddleware
 from src.agent.middlewares.user_skills_restore import UserSkillsRestoreMiddleware
-from src.api_view.mongodb_store import MongoDBStore
+from src.api_view.postgres_store import PostgresKVStore
 from src.agent.harness import (
     HarnessPhaseMiddleware,
     load_harness_config,
@@ -258,12 +258,11 @@ class IsolationTests(unittest.TestCase):
             reset_sandbox(bob_token)
 
 
-class MongoNamespaceTests(unittest.TestCase):
-    def test_namespace_prefix_query_matches_array_segments(self):
-        self.assertEqual(
-            MongoDBStore._namespace_prefix_query(("persisted-skills", "alice")),
-            {"namespace.0": "persisted-skills", "namespace.1": "alice"},
-        )
+class PostgresNamespaceTests(unittest.TestCase):
+    def test_namespace_prefix_clause_matches_array_segments(self):
+        clause, params = PostgresKVStore._namespace_prefix_clause(("persisted-skills", "alice"))
+        self.assertEqual(clause, "namespace[1:%s] = %s::text[]")
+        self.assertEqual(params, [2, ["persisted-skills", "alice"]])
 
 
 class HarnessReviewSelectionTests(unittest.TestCase):

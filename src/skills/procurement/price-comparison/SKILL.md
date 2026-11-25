@@ -1,6 +1,7 @@
 ---
 name: price-comparison
-description: 价格对比 - 供应商报价比价分析
+description: 价格对比 - 针对单一物料或少数几款零部件的跨供应商快速比价
+when_to_use: 当用户明确比较具体零部件（1-3款）的外部报价与 ERP 内采购价时使用；若需供应商全局信用/履约维度评估请用 supplier-analysis。
 scope: procurement
 version: 1.0.0
 ---

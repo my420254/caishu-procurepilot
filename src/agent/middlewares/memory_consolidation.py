@@ -49,8 +49,7 @@ class MemoryConsolidationMiddleware(AgentMiddleware):
             from ..memory.extractor import summarize_episode
 
             digest = summarize_episode(messages, self._config, thread_id=thread_id)
-            # Without a stable conversation ID, skip the archive rather than
-            # overwrite every conversation with an ep_unknown record.
+            # 若缺少稳定的会话 ID 则直接跳过归档，严禁退化为把所有对话写进一条 ep_unknown 记录相互覆盖。
             if thread_id and digest and digest.get("summary"):
                 keeper.archive_episode(
                     thread_id or digest.get("thread_id") or "unknown",

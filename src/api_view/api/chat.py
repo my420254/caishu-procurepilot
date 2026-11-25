@@ -13,11 +13,17 @@ import uuid
 from typing import AsyncGenerator
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 
 from ..agent_loader import agent_loader
+from ..auth import (
+    UserIdentity,
+    assert_resume_permission,
+    assert_thread_access,
+    get_current_user,
+)
 from ...agent.schema import ChatRequest, ResumeRequest
 from ...agent.log_utils import web_logger
 
@@ -166,7 +172,7 @@ async def stream_chat_response(
                                 })
 
                     # --- 中断检测 ---
-                    # LangGraph emits __interrupt__; retain the legacy state key.
+                    # LangGraph 新版通过 __interrupt__ 发射断点；同时保留对旧版 interrupts 字段的兼容回退。
                     interrupts = chunk.get("__interrupt__") or chunk.get("interrupts")
                     if interrupts:
                         for interrupt_item in interrupts:
@@ -245,8 +251,7 @@ async def stream_chat_response(
 
             # ===== Messages 流处理 =====
             if chunk_type == "messages":
-                # Routing output is internal control data, never assistant text
-                # or a user-visible tool invocation.
+                # 审查路由模型的内部判定输出属于控制信号，绝不能当作助手正文或用户可见工具流推给前端。
                 metadata = chunk[1] if isinstance(chunk, (tuple, list)) and len(chunk) > 1 else {}
                 if isinstance(metadata, dict) and "review_router" in (metadata.get("tags") or []):
                     continue
@@ -263,7 +268,7 @@ async def stream_chat_response(
                 content = getattr(token, "content", "")
                 tool_call_chunks = getattr(token, "tool_call_chunks", None)
 
-                # AIMessage with tool_call_chunks → tool_start / tool_args
+                # 当模型消息携带工具调用分片 tool_call_chunks 时，向下游发射 tool_start / tool_args 事件
                 if tool_call_chunks:
                     # 首次收到工具调用时结束 thinking 状态
                     if not thinking_emitted:
@@ -289,7 +294,7 @@ async def stream_chat_response(
                                 yield sse_event("tool_args", {"args": tc["args"]})
                     continue
 
-                # ToolMessage → tool_result / tool_end
+                # 当收到工具返回结果 ToolMessage 时，更新缓冲状态并发射 tool_result / tool_end 事件
                 if token_type == "tool":
                     tool_name = getattr(token, "name", "unknown")
                     tool_content = content if isinstance(content, str) else str(content)
@@ -378,25 +383,29 @@ async def stream_chat_response(
 
 
 @router.post("/stream")
-async def chat_stream(request: ChatRequest):
-    """SSE 流式对话端点"""
+async def chat_stream(
+    request: ChatRequest,
+    user: UserIdentity = Depends(get_current_user),
+):
+    """SSE 流式对话端点（身份取自服务端验签 JWT，忽略请求体伪造的 user_id）。"""
     await agent_loader.initialize()
 
     thread_id = request.thread_id or agent_loader.generate_thread_id()
     existing_owner = await agent_loader.get_conversation_user_id(thread_id)
-    if existing_owner and existing_owner != request.user_id:
+    if existing_owner and existing_owner != user.user_id and user.role != "admin":
         raise HTTPException(status_code=403, detail="该会话不属于当前用户")
 
+    owner_user_id = existing_owner or user.user_id
     # 在流开始时就记录归属，确保在中断后 resume 能找到同一个用户沙箱。
     title = request.message[:20] + "..." if len(request.message) > 20 else request.message
-    await agent_loader.save_conversation(thread_id, request.user_id, title)
+    await agent_loader.save_conversation(thread_id, owner_user_id, title)
 
     return StreamingResponse(
         stream_chat_response(
             message=request.message,
             thread_id=thread_id,
-            user_id=request.user_id,
-            username=request.username,
+            user_id=owner_user_id,
+            username=user.username,
         ),
         media_type="text/event-stream",
         headers={
@@ -409,16 +418,22 @@ async def chat_stream(request: ChatRequest):
 
 
 @router.post("/{thread_id}/resume")
-async def chat_resume(thread_id: str, request: ResumeRequest):
-    """中断恢复端点"""
+async def chat_resume(
+    thread_id: str,
+    request: ResumeRequest,
+    user: UserIdentity = Depends(get_current_user),
+):
+    """中断恢复端点（校验会话归属与 RBAC 审批职责分离）。"""
     await agent_loader.initialize()
-    user_id = await agent_loader.get_conversation_user_id(thread_id) or "default_user"
+    owner_user_id = await agent_loader.get_conversation_user_id(thread_id)
+    assert_resume_permission(user, owner_user_id, request.resume)
 
     return StreamingResponse(
         stream_chat_response(
             message="",
             thread_id=thread_id,
-            user_id=user_id,
+            user_id=owner_user_id,
+            username=user.username,
             resume_data=request.resume,
         ),
         media_type="text/event-stream",
@@ -432,12 +447,16 @@ async def chat_resume(thread_id: str, request: ResumeRequest):
 
 
 @router.get("/{thread_id}/state")
-async def chat_state(thread_id: str):
+async def chat_state(
+    thread_id: str,
+    user: UserIdentity = Depends(get_current_user),
+):
     """获取 Agent 状态（是否处于中断中）"""
     await agent_loader.initialize()
-    user_id = await agent_loader.get_conversation_user_id(thread_id) or "default_user"
-    session = await agent_loader.get_session(user_id)
-    config = agent_loader.create_config(thread_id, user_id)
+    owner_user_id = await agent_loader.get_conversation_user_id(thread_id)
+    assert_thread_access(user, owner_user_id)
+    session = await agent_loader.get_session(owner_user_id)
+    config = agent_loader.create_config(thread_id, owner_user_id)
     try:
         state = await session.agent.aget_state(config)
         is_interrupted = bool(state.next) if state else False
@@ -447,7 +466,12 @@ async def chat_state(thread_id: str):
 
 
 @router.get("/{thread_id}/history")
-async def chat_history(thread_id: str):
+async def chat_history(
+    thread_id: str,
+    user: UserIdentity = Depends(get_current_user),
+):
     """获取对话消息历史"""
+    owner_user_id = await agent_loader.get_conversation_user_id(thread_id)
+    assert_thread_access(user, owner_user_id)
     messages = await agent_loader.get_display_messages(thread_id)
     return {"thread_id": thread_id, "messages": messages}

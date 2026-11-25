@@ -1,8 +1,14 @@
 """
-全局配置模块
-LLM、Store、Checkpointer、沙箱连接参数
+全局配置模块。
+
+统一管理以下运行期配置与安全边界默认值：
+1. LLM 模型连接参数与思考模式开关（主模型 / 内部评审器 / 路由模型）；
+2. PostgreSQL 持久化 DSN（Checkpointer 与沙箱映射缓存）；
+3. MCP Server（ERP 业务工具服务）SSE 连接地址；
+4. Docker 安全沙箱镜像、工作目录、预热池规模与闲置超时策略；
+5. LangGraph Store 跨会话命名空间隔离规则；
+6. 模型/工具调用熔断上限与高危写操作的人工审批门禁（`INTERRUPT_ON_TOOLS`）。
 """
-import os
 from langchain_deepseek import ChatDeepSeek
 from .env_utils import get_env, get_env_int
 
@@ -44,16 +50,19 @@ def get_llm(*, thinking: bool = True, timeout: float | None = None,
     )
 
 
-# ============ MongoDB 配置 ============
-MONGODB_URI = get_env("MONGODB_URI", "mongodb://localhost:27017")
-MONGODB_DB_NAME = get_env("MONGODB_DB_NAME", "erp_agent")
+# ============ PostgreSQL 配置 ============
+POSTGRES_DSN = get_env(
+    "POSTGRES_DSN",
+    get_env("ERP_DSN", "postgresql://postgres:123456@127.0.0.1:15432/erp"),
+)
 
 # ============ MCP Server 配置 ============
 MCP_SERVER_URL = get_env("MCP_SERVER_URL", "http://localhost:9000")
 MCP_SSE_URL = f"{MCP_SERVER_URL}/sse"
 
 # ============ 沙箱配置 ============
-SANDBOX_IMAGE = get_env("SANDBOX_IMAGE", "python:3.11-slim")#Docker 镜像名称，具体是 Python 3.11 的 slim（精简）版本
+# 默认使用精简版 Python 3.11 镜像，具体安全加固参数由 backends/sandbox_setup.py 注入
+SANDBOX_IMAGE = get_env("SANDBOX_IMAGE", "python:3.11-slim")
 SANDBOX_WORK_DIR = "/workspace"
 SANDBOX_SKILLS_DIR = "/skills"
 SANDBOX_MEMORIES_DIR = "/memories"
@@ -67,20 +76,27 @@ SANDBOX_HEALTH_CHECK_INTERVAL_SECONDS = get_env_int(
 )
 
 # ============ Store 命名空间 ============
+# 持久化前缀：按用户 ID 拆分命名空间，避免不同用户安装的自定义 Skill 互相覆盖或串读
 SKILLS_STORE_NAMESPACE = ("persisted-skills",)
 PREFERENCES_STORE_NAMESPACE = ("user-preferences",)
 
 
 def skills_store_namespace(user_id: str) -> tuple[str, str]:
-    """Return the isolated Store namespace for one user's custom Skills."""
+    """返回指定用户自定义 Skill 在 Store 中的隔离命名空间元组。
+
+    安全边界：每个用户拥有独立的 `(prefix, user_id)` 命名空间，防止跨用户越权读取或污染。
+    """
     return (*SKILLS_STORE_NAMESPACE, user_id)
 
 # ============ Agent 配置 ============
+# 防止模型死循环或过度调用工具导致资源耗尽的安全上限
 MAX_MODEL_CALLS = get_env_int("MAX_MODEL_CALLS", 50)
 MAX_TOOL_CALLS = get_env_int("MAX_TOOL_CALLS", 30)
-SUMMARIZATION_THRESHOLD = 0.85  # 85% 上下文窗口时触发摘要
+SUMMARIZATION_THRESHOLD = 0.85  # 上下文窗口占用达到 85% 时触发自动摘要
 
-# ============ 中断配置 ============
+# ============ 中断配置（人工审批门禁） ============
+# 对订单创建/修改这类不可逆业务写操作强制启用 HITL 中断，仅允许审批通过或拒绝，
+# 禁止模型绕过人工确认直接写入 ERP。
 INTERRUPT_ON_TOOLS = {
     "order_create": {"allowed_decisions": ["approve", "reject"]},
     "order_update": {"allowed_decisions": ["approve", "reject"]},

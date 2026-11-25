@@ -11,6 +11,7 @@ from pathlib import Path  # 导入路径库，用于处理文件路径
 from deepagents import SubAgent  # 导入子Agent类型（用于类型注解）
 from langchain_core.tools import BaseTool  # 导入工具基类，用于类型注解
 from ..log_utils import agent_logger  # 导入日志工具
+from ..middlewares.stock_idempotency import StockIdempotencyMiddleware
 
 # 配置文件目录：当前文件所在目录下的 configs 文件夹
 CONFIGS_DIR = Path(__file__).parent / "configs"
@@ -251,6 +252,7 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> li
             "description": config["description"],
             "system_prompt": config["system_prompt"] + output_contract,
             "tools": matched_tools,
+            "middleware": [StockIdempotencyMiddleware()],
         }
         
         # 如果有 interrupt_on 配置，添加到规格中

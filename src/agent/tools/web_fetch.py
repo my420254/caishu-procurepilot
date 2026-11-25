@@ -17,7 +17,6 @@ import base64
 import zipfile
 import tarfile
 import httpx
-import shutil
 import yaml
 from pathlib import Path, PurePosixPath
 from langchain_core.tools import tool
@@ -31,12 +30,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 SKILLS_DIR = PROJECT_ROOT / "src" / "skills"
 
 
+from bs4 import BeautifulSoup
+
+
 def _strip_html(html: str) -> str:
-    """简易 HTML → 纯文本（去标签、合并空白）"""
-    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.DOTALL | re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
+    """使用 BeautifulSoup 将 HTML 转为纯文本（移除 script/style/noscript 并规范化空白）"""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    return re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
 
 
 @tool

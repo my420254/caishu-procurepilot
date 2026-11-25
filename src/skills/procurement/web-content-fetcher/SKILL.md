@@ -1,6 +1,7 @@
 ---
 name: web-content-fetcher
-description: HTML转Markdown技能 - 将网页内容转换为结构化Markdown文本
+description: HTML转Markdown技能 - 将已知 HTML 网页内容清洗为可读 Markdown（不负责结构化 JSON 抓取）
+when_to_use: 当用户给出 HTML 文章/公告链接并需要摘要阅读时使用；若需抓取结构化报价 JSON 请改用 web-scraper。
 scope: procurement
 version: 1.0.0
 ---

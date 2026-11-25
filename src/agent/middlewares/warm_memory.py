@@ -1,4 +1,4 @@
-"""Refresh bounded user memory on every model call, including cached agents."""
+"""在每次模型调用前实时刷新有界用户记忆（不超过 4000 字符），确保缓存在池中的 Agent 也能感知最新偏好。"""
 import asyncio
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import SystemMessage
@@ -10,6 +10,7 @@ WARM_MEMORY_SLOT = "<!-- LIVE_USER_MEMORY -->"
 
 
 class WarmMemoryMiddleware(AgentMiddleware):
+    """WARM 层记忆注入中间件：通过替换提示词占位槽将用户画像摘要绑定进系统消息块。"""
     def __init__(self, store=None, user_id="default_user"):
         self._store = store
         self._user_id = user_id
@@ -25,7 +26,7 @@ class WarmMemoryMiddleware(AgentMiddleware):
             except Exception as exc:
                 middleware_logger.warning(f"Warm memory unavailable: {exc}")
         event('memory.inject', characters=len(brief))
-        # Preserve structured system-message blocks added by other middleware.
+        # 保留其他中间件（如渐进 Skills）写入的结构化系统消息块，避免整串覆盖。
         message = request.system_message
         blocks = list(message.content_blocks) if message else []
         found = False

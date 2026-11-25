@@ -4,7 +4,6 @@ request_order_info - 当订单必填字段缺失时，向用户请求补充信�
 """
 import json
 import re
-from typing import Optional
 from langchain_core.tools import tool
 from langgraph.types import interrupt
 
@@ -96,59 +95,39 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     #   "partId=123"      → 匹配 "123"
     #   "物料ID: 456"     → 匹配 "456"
     #   "零件 ID 789"     → 匹配 "789"
-    part_id_match = re.search(r'(?:partId|物料\s*ID|零件\s*ID)[=:\s]*(\d+)', text, re.IGNORECASE)
-    
-    if part_id_match:
-        # 如果匹配到 partId，将其添加到订单明细中
-        # result.setdefault("orderDetail", [{}]) 的含义:
-        #   - 如果 result 中有 "orderDetail" 字段，获取它的值
-        #   - 如果没有，设置默认值为 [{}]（一个包含空字典的列表）
-        # [0] 取列表中的第一个元素（第一个订单明细项）
-        # ["partId"] = int(...) 设置 partId 字段，并转为整数
-        # 
-        # 这样做的目的是：如果 orderDetail 还不存在，自动创建它
-        result.setdefault("orderDetail", [{}])[0]["partId"] = int(part_id_match.group(1))
-    
-    # ----- 3.2 提取 quantity（数量） -----
-    # 正则表达式: r'(?:quantity|数量)[=:\s]*(\d+)'
-    # 解释:
-    #   (?:quantity|数量)  - 匹配关键词（不捕获分组）
-    #     - quantity: 英文字段名
-    #     - 数量: 中文字段名
-    #   [=:\s]*  - 匹配分隔符：等号、冒号或空格
-    #   (\d+)    - 捕获组：匹配1个或多个数字（数量的值）
-    #
-    # 匹配示例:
-    #   "quantity=100"    → 匹配 "100"
-    #   "数量: 200"       → 匹配 "200"
-    qty_match = re.search(r'(?:quantity|数量)[=:\s]*(\d+)', text, re.IGNORECASE)
-    
-    if qty_match:
-        # 将提取的数量添加到订单明细的第一项
-        # 同样，如果 orderDetail 不存在则自动创建
-        result.setdefault("orderDetail", [{}])[0]["quantity"] = int(qty_match.group(1))
-    
-    # ----- 3.3 提取 unitPrice（单价） -----
-    # 正则表达式: r'(?:unitPrice|单价)[=:\s]*([\d.]+)'
-    # 解释:
-    #   (?:unitPrice|单价)  - 匹配关键词（不捕获分组）
-    #     - unitPrice: 英文字段名
-    #     - 单价: 中文字段名
-    #   [=:\s]*  - 匹配分隔符：等号、冒号或空格
-    #   ([\d.]+) - 捕获组：匹配数字和点号（支持小数）
-    #     - \d 匹配数字
-    #     - \. 匹配小数点
-    #     - 例如: "25.5"、"100"、"99.99"
-    #
-    # 匹配示例:
-    #   "unitPrice=25.5"  → 匹配 "25.5"
-    #   "单价: 100"       → 匹配 "100"
-    #   "单价 99.99"      → 匹配 "99.99"
-    price_match = re.search(r'(?:unitPrice|单价)[=:\s]*([\d.]+)', text, re.IGNORECASE)
-    
-    if price_match:
-        # 将提取的单价添加到订单明细的第一项，转为浮点数
-        result.setdefault("orderDetail", [{}])[0]["unitPrice"] = float(price_match.group(1))
+    # 3. 支持多物料行解析（按换行 / 分号 / 多个 partId 区块拆分），同时兼容单条补充
+    segments = [seg.strip() for seg in re.split(r"[\n;；]+", text) if seg.strip()]
+    if len(segments) <= 1:
+        # 检查单行里是否出现多个 partId / 物料(ID) / 零件(ID)
+        part_matches = list(re.finditer(r"(?:partId|物料(?:\s*ID)?|零件(?:\s*ID)?)[=:\s]*(\d+)", text, re.IGNORECASE))
+        if len(part_matches) > 1:
+            segments = [
+                text[m.start() : (part_matches[idx + 1].start() if idx + 1 < len(part_matches) else len(text))].strip()
+                for idx, m in enumerate(part_matches)
+            ]
+
+    details = list(result.get("orderDetail") or [])
+    if not segments:
+        segments = [text]
+
+    for idx, seg in enumerate(segments):
+        part_id_match = re.search(r"(?:partId|物料\s*ID|零件\s*ID)[=:\s]*(\d+)", seg, re.IGNORECASE)
+        qty_match = re.search(r"(?:quantity|数量)[=:\s]*(\d+)", seg, re.IGNORECASE)
+        price_match = re.search(r"(?:unitPrice|单价)[=:\s]*([\d.]+)", seg, re.IGNORECASE)
+        if not (part_id_match or qty_match or price_match):
+            continue
+        target_idx = idx if (len(segments) > 1 or not details) else 0
+        while len(details) <= target_idx:
+            details.append({})
+        if part_id_match:
+            details[target_idx]["partId"] = int(part_id_match.group(1))
+        if qty_match:
+            details[target_idx]["quantity"] = int(qty_match.group(1))
+        if price_match:
+            details[target_idx]["unitPrice"] = float(price_match.group(1))
+
+    if details:
+        result["orderDetail"] = details
     
     # ============ 第4步：返回处理后的结果 ============
     # 将合并了提取数据的字典返回给调用者

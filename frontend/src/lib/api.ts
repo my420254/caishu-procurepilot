@@ -1,6 +1,25 @@
 import { Conversation, ChatRequest, ResumeRequest } from "./types";
 
-const BASE_URL = "http://localhost:8000/api";
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000/api";
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  let token = "";
+  if (typeof window !== "undefined") {
+    try {
+      token = window.localStorage.getItem("erp_access_token") ?? "";
+    } catch {
+      token = "";
+    }
+  }
+  if (!token) {
+    token = process.env.NEXT_PUBLIC_API_TOKEN ?? "";
+  }
+  if (token.trim()) {
+    headers["Authorization"] = `Bearer ${token.trim()}`;
+  }
+  return headers;
+}
 
 // ===== 对话 API =====
 export async function streamChat(
@@ -10,7 +29,7 @@ export async function streamChat(
 ): Promise<void> {
   const response = await fetch(`${BASE_URL}/chat/stream`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(request),
     signal,
   });
@@ -39,7 +58,7 @@ export async function resumeChat(
     `${BASE_URL}/chat/${request.thread_id}/resume`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(request),
       signal,
     }
@@ -61,7 +80,9 @@ export async function resumeChat(
 }
 
 export async function getChatState(threadId: string) {
-  const res = await fetch(`${BASE_URL}/chat/${threadId}/state`);
+  const res = await fetch(`${BASE_URL}/chat/${threadId}/state`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error(`State failed: ${res.status}`);
   return res.json();
 }
@@ -70,14 +91,18 @@ export async function getChatState(threadId: string) {
 const USER_ID = "user-001";
 
 export async function getConversations(): Promise<Conversation[]> {
-  const res = await fetch(`${BASE_URL}/history?user_id=${USER_ID}`);
+  const res = await fetch(`${BASE_URL}/history?user_id=${USER_ID}`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error(`History failed: ${res.status}`);
   const data = await res.json();
   return data.conversations ?? [];
 }
 
 export async function getMessages(threadId: string) {
-  const res = await fetch(`${BASE_URL}/history/${threadId}/messages`);
+  const res = await fetch(`${BASE_URL}/history/${threadId}/messages`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error(`Messages failed: ${res.status}`);
   const data = await res.json();
   return data.messages ?? [];
@@ -86,6 +111,7 @@ export async function getMessages(threadId: string) {
 export async function deleteConversation(threadId: string): Promise<void> {
   const res = await fetch(`${BASE_URL}/history/${threadId}`, {
     method: "DELETE",
+    headers: authHeaders(),
   });
   if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
 }

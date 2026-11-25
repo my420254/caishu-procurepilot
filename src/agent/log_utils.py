@@ -1,16 +1,21 @@
 """
-日志工具模块
-结构化日志配置，按模块分 logger
+日志工具模块。
+
+模块职责：
+- 提供统一的结构化 JSON 日志格式器（`JSONFormatter`），输出时间戳、级别、模块名、消息及异常栈；
+- 按业务域预定义专用 logger（`agent` / `mcp` / `sandbox` / `web` / `middleware`），便于检索与隔离排障。
 """
+import json
 import logging
 import sys
 from datetime import datetime
 
 
 class JSONFormatter(logging.Formatter):
-    """JSON 格式日志"""
+    """将标准 `LogRecord` 序列化为单行 JSON 字符串的日志格式器。"""
 
     def format(self, record):
+        """组装 JSON 日志条目；当存在 `exc_info` 时附带格式化后的异常堆栈。"""
         log_entry = {
             "timestamp": datetime.now().isoformat(),
             "level": record.levelname,
@@ -19,11 +24,11 @@ class JSONFormatter(logging.Formatter):
         }
         if record.exc_info:
             log_entry["exception"] = self.formatException(record.exc_info)
-        return str(log_entry)
+        return json.dumps(log_entry, ensure_ascii=False, default=str)
 
 
 def get_logger(name: str) -> logging.Logger:
-    """获取模块 logger"""
+    """获取或初始化指定名称的模块级 logger（绑定标准输出与 JSON 格式器，幂等防重复挂载 handler）。"""
     logger = logging.getLogger(name)
     if not logger.handlers:
         handler = logging.StreamHandler(sys.stdout)
@@ -33,9 +38,9 @@ def get_logger(name: str) -> logging.Logger:
     return logger
 
 
-# 预定义模块 logger 预定义 5 个模块 logger，各模块按需导入使用
-agent_logger = get_logger("agent")        # Agent 核心逻辑
-mcp_logger = get_logger("mcp")            # MCP 工具相关
-sandbox_logger = get_logger("sandbox")    # 沙箱操作
-web_logger = get_logger("web")            # Web API 层
-middleware_logger = get_logger("middleware")  # 中间件
+# 预定义各子系统专用 logger
+agent_logger = get_logger("agent")
+mcp_logger = get_logger("mcp")
+sandbox_logger = get_logger("sandbox")
+web_logger = get_logger("web")
+middleware_logger = get_logger("middleware")

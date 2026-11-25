@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 # 加载项目根目录 .env # 加载项目根目录 .env（MCP Server 独立运行，需要自己加载）
 load_dotenv(os.path.join(os.path.dirname(__file__), '..', '..', '.env'))
 
-# Java ERP 后端地址
+# Go 采购服务地址
 ERP_BASE_URL = os.getenv("ERP_BASE_URL", "http://localhost:8081")
 
 # MCP Server 监听配置

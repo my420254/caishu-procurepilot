@@ -2,8 +2,11 @@
 库存管理 MCP 工具
 inventory_warning / inventory_page / inventory_check / inventory_inbound / inventory_outbound
 """
+
 import json
+
 from fastmcp import FastMCP
+
 from ..http_base import erp_client
 
 
@@ -62,13 +65,15 @@ def register_inventory_tools(mcp: FastMCP):
         part_id: int,
         quantity: int,
         warehouse_location: str = None,
+        request_id: str = None,
     ) -> str:
-        """执行入库操作。
+        """执行入库操作。相同 request_id 的重试只入库一次。
 
         Args:
             part_id: 零件ID（必填）.
             quantity: 入库数量（必填，>0）
             warehouse_location: 仓库位置（可选）
+            request_id: 本次入库的幂等号。运行时会写入当前工具调用 ID，不用自行填写。
 
         Returns:
             操作结果JSON
@@ -77,17 +82,23 @@ def register_inventory_tools(mcp: FastMCP):
             "partId": part_id,
             "quantity": quantity,
             "warehouseLocation": warehouse_location,
+            "requestId": request_id or None,
         }
         result = await erp_client.post("/api/inventory/inbound", params=params)
         return json.dumps(result, ensure_ascii=False, indent=2)
 
     @mcp.tool()
-    async def inventory_outbound(part_id: int, quantity: int) -> str:
-        """执行出库操作。
+    async def inventory_outbound(
+        part_id: int,
+        quantity: int,
+        request_id: str = None,
+    ) -> str:
+        """执行出库操作。相同 request_id 的重试只出库一次。
 
         Args:
             part_id: 零件ID（必填）
             quantity: 出库数量（必填，>0）
+            request_id: 本次出库的幂等号。运行时会写入当前工具调用 ID，不用自行填写。
 
         Returns:
             操作结果JSON
@@ -95,6 +106,7 @@ def register_inventory_tools(mcp: FastMCP):
         params = {
             "partId": part_id,
             "quantity": quantity,
+            "requestId": request_id or None,
         }
         result = await erp_client.post("/api/inventory/outbound", params=params)
         return json.dumps(result, ensure_ascii=False, indent=2)

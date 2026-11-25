@@ -1,0 +1,4 @@
+erp.db
+erp.db-journal
+*.db
+/bin/

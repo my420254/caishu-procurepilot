@@ -18,7 +18,7 @@ from src.mcp_server.tools.inventory_tools import register_inventory_tools
 # 创建 MCP Server 实例
 mcp = FastMCP(
     name="ERP-Procurement-MCP",
-    instructions="摩托车零部件采购管理系统 MCP 网关，提供供应商、零部件、订单、库存查询和管理能力。",
+    instructions="试验台公开备件采购 MCP 网关，提供供应商、零部件、订单、库存查询和管理能力。目录为市售减速机、伺服和编码器。",
 )
 
 # 注册所有工具

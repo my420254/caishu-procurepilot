@@ -15,7 +15,6 @@ import json
 import docker
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional
 
 from .custom_opensandbox import CustomOpenSandbox
 from ..log_utils import sandbox_logger
@@ -111,7 +110,7 @@ def create_secure_sandbox(config: SandboxConfig | None = None) -> CustomOpenSand
         "pids_limit": 256,
         "tmpfs": {
             "/tmp": f"rw,noexec,nosuid,size={config.tmpfs_size}",
-            "/workspace": f"rw,noexec,nosuid,size=256m",
+            "/workspace": "rw,nosuid,nodev,size=256m",
             # ``--read-only`` 会让根目录下的 /skills 不可写；Skills 同步、
             # 用户 Skills 恢复都必须在独立的可写挂载点完成。
             "/skills": "rw,nosuid,nodev,size=128m",
@@ -169,9 +168,20 @@ def create_secure_sandbox(config: SandboxConfig | None = None) -> CustomOpenSand
         )
 
     except Exception as e:
-        # 安全创建失败时，回退到基础模式
+        import os
+
+        allow_basic = (
+            os.getenv("ALLOW_UNSAFE_BASIC_SANDBOX", "false").strip().lower()
+            in {"1", "true", "yes"}
+        )
+        if not allow_basic:
+            client.close()
+            raise RuntimeError(
+                f"Secure sandbox creation failed; refusing unsafe basic fallback: {e}"
+            ) from e
+        # 仅当显式允许降级时才回退到基础模式
         sandbox_logger.warning(
-            f"Secure sandbox creation failed ({e}), falling back to basic mode"
+            f"Secure sandbox creation failed ({e}), falling back to basic mode (ALLOW_UNSAFE_BASIC_SANDBOX=true)"
         )
         try:
             existing = client.containers.get(config.name)

@@ -1,7 +1,12 @@
 """
-数据模型定义
-ProcurementContext、UserPreferences、ChatRequest 等 Pydantic 模型
-定义整个项目中流转的数据结构。这是类型安全的保障——所有请求、响应、上下文都通过这些模型约束。
+核心数据模型定义模块。
+
+模块职责：
+- 定义在 Web API、LangGraph 状态、记忆层与 Harness 编排器之间流转的 Pydantic 强类型数据结构；
+- 包含两类模型：
+  1. 会话与偏好模型：`UserPreferences`、`ProcurementContext`、`ChatRequest`、
+     `ResumeRequest`、`SSEEvent`、`ConversationRecord`、`DisplayMessage`；
+  2. Harness 状态机产物模型：`Phase`（阶段枚举）、`PlanStep`、`Plan`、`ReviewResult`。
 """
 from typing import Optional, List, Literal
 from pydantic import BaseModel, Field
@@ -10,8 +15,8 @@ from enum import Enum
 
 
 class UserPreferences(BaseModel):
-    """用户偏好模型"""
-    #Field 是 Pydantic 库中的一个函数，用于为数据模型的字段添加元数据（额外的描述信息）和验证规则。 例如default  description 还有min_length max_length等等
+    """用户长期偏好与近期行为上下文模型。"""
+    # 通过 Pydantic Field 附带默认值与字段说明，供记忆层和上下文注入使用
     preferred_output: str = Field(default="markdown", description="首选输出格式: markdown/table/json")
     preferred_chart_type: str = Field(default="bar", description="首选图表类型: bar/line/pie/scatter等")
     preferred_currency: str = Field(default="CNY", description="首选货币单位")

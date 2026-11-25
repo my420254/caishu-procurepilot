@@ -94,8 +94,8 @@ class MemoryConfig:
         )
 
 
-# Load .env when the optional application dependency is installed; the pure
-# memory unit tests can still run with only the standard library.
+# 当安装了可选的应用依赖（如 python-dotenv）时加载 .env；
+# 纯记忆核心单元测试可仅依靠 Python 标准库独立运行而不依赖 dotenv。
 try:
     from .. import env_utils as _env_utils
 except ModuleNotFoundError as exc:

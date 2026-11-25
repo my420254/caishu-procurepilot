@@ -26,7 +26,7 @@ const CARDS: CapabilityCard[] = [
     icon: "🔍",
     title: "零部件查询",
     description: "快速检索零部件信息、价格及供应商关联",
-    prompt: "查询所有零部件的库存和价格信息",
+    prompt: "查询谐波减速机和伺服电机的库存和价格",
   },
 ];
 
@@ -43,7 +43,7 @@ export default function WelcomeScreen({ onPromptClick }: Props) {
           基于 Harness Engineering 的智能助手
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          DeepAgent 智能采购助手 — 集成供应商分析、订单管理、库存监控于一体
+试验台公开备件采购 — 谐波减速机、伺服电机、编码器
         </p>
 
         {/* 功能卡片 2x2 */}

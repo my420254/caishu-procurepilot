@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import yaml
-from typing_extensions import NotRequired, TypedDict
+from typing_extensions import NotRequired
 
 from langchain.agents.middleware import AgentMiddleware, Runtime
 from langchain.agents.middleware.types import AgentState, PrivateStateAttr
@@ -136,12 +136,6 @@ _DEFAULT_TRIVIAL_PATTERNS = (
         r"[!！。,.，、\s~～]*$",
         re.IGNORECASE,
     ),
-)
-
-_DEFINITION_PATTERN = re.compile(
-    r"^(?:什么是|什么叫|何为|如何理解|请解释|解释一下).*"
-    r"[？?。.!！\s]*$|.*(?:是什么|什么意思|含义|定义)[？?。.!！\s]*$",
-    re.IGNORECASE,
 )
 
 

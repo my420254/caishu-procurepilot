@@ -1,10 +1,10 @@
 "use client";
 
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Bot, User } from "lucide-react";
 import { ChatMessage } from "@/lib/types";
 import ToolCallDisplay from "./ToolCallDisplay";
-import StreamingText from "./StreamingText";
 
 interface Props {
   message: ChatMessage;
@@ -30,10 +30,10 @@ export default function MessageBubble({
       )}
 
       <div
-        className={`max-w-[75%] rounded-2xl px-4 py-3 ${
+        className={`rounded-2xl px-4 py-3 ${
           isUser
-            ? "bg-[#2563EB] text-white rounded-br-md"
-            : "bg-white border border-gray-200 text-gray-800 rounded-bl-md shadow-sm"
+            ? "max-w-[75%] bg-[#2563EB] text-white rounded-br-md"
+            : "max-w-[min(100%,52rem)] min-w-0 bg-white border border-gray-200 text-gray-800 rounded-bl-md shadow-sm"
         }`}
       >
         {/* 工具调用展示 */}
@@ -48,15 +48,29 @@ export default function MessageBubble({
         {/* 消息内容 */}
         {isUser ? (
           <p className="text-sm whitespace-pre-wrap">{message.content}</p>
-        ) : isStreaming && !message.content ? (
-          <StreamingText text="" />
-        ) : isStreaming ? (
-          <div className="text-sm markdown-body">
-            <StreamingText text={message.content} />
+        ) : !message.content ? (
+          <div className="flex items-center gap-1.5 py-1">
+            <span className="w-2 h-2 bg-blue-500 rounded-full inline-block animate-bounce [animation-delay:0ms]" />
+            <span className="w-2 h-2 bg-blue-500 rounded-full inline-block animate-bounce [animation-delay:150ms]" />
+            <span className="w-2 h-2 bg-blue-500 rounded-full inline-block animate-bounce [animation-delay:300ms]" />
           </div>
         ) : (
           <div className="text-sm markdown-body">
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                table: ({ children }) => (
+                  <div className="my-2 overflow-x-auto">
+                    <table>{children}</table>
+                  </div>
+                ),
+              }}
+            >
+              {message.content}
+            </ReactMarkdown>
+            {isStreaming && (
+              <span className="inline-block w-[2px] h-[1em] bg-blue-500 ml-0.5 align-middle animate-pulse" />
+            )}
           </div>
         )}
 

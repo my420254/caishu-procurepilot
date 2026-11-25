@@ -1,4 +1,11 @@
-"""Execution evidence can upgrade routing; writes must not be replayed by grading."""
+"""基于执行证据升级评审路由的门禁与安全单次评审器。
+
+核心职责：
+- Execution evidence 补救：即便前置混合路由判定为 skip，一旦本轮实际发生了写工具调用、
+  子代理委派或工具报错，立即在 after_agent 阶段补开独立审查；
+- 写操作防重放：若本轮尝试了写操作/委派，限制独立审查器最多执行 1 轮单次评审（不打回重做），
+  防止重复执行订单创建或出入库扣减。
+"""
 import json
 from deepagents import RubricMiddleware
 from langchain.agents.middleware import AgentMiddleware, hook_config
@@ -7,6 +14,7 @@ from ..review_policy import ReviewRoute, compose_rubric, reset_grading
 
 
 def execution_signals(state):
+    """扫描本轮起始偏移 `_review_start` 之后产生的消息，提取执行信号与写操作尝试标识。"""
     messages = state.get("messages", [])[state.get("_review_start", 0):]
     signals = set()
     writes = False
@@ -19,8 +27,8 @@ def execution_signals(state):
                 writes = True
                 signals.add("write_or_execution_attempt")
             if name == "task":
-                # Child tool traces may not be present in the parent's state.
-                # Conservatively suppress automatic replay for delegated work.
+                # 子 Agent 内部工具调用轨迹可能不会直接透传到父图 state 中；
+                # 为防误触发写重放，将 task 委派保守标记为不可自动打回重做。
                 writes = True
                 signals.add("delegated_task")
         if getattr(m, "type", "") == "tool":
@@ -42,7 +50,7 @@ def execution_signals(state):
 
 
 class ReviewExecutionGate(AgentMiddleware):
-    """Register AFTER RubricMiddleware so reverse after_agent order runs us first."""
+    """执行信号门禁中间件（务必注册在 SafeRubricMiddleware 之后，利用逆序先于评审器触发）。"""
     state_schema = HarnessPhaseState
 
     def __init__(self, config):
@@ -63,7 +71,7 @@ class ReviewExecutionGate(AgentMiddleware):
 
 
 class SafeRubricMiddleware(RubricMiddleware):
-    """A separate single-pass reviewer prevents write retries without shared mutation."""
+    """安全版独立评审器：当检测到写操作尝试时，使用独立单轮只读评审实例防止修改共享配置并阻断打回重做。"""
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._write_reviewer = RubricMiddleware(**{**kwargs, "max_iterations": 1})

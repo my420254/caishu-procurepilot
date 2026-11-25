@@ -8,99 +8,73 @@ MCP 工具加载模块
 - 优雅降级（MCP不可用时返回空工具列表，Agent仍可对话）
 """
 import asyncio
-import time
 from typing import List
+from cachetools import TTLCache
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from ..config import MCP_SERVER_URL, MCP_SSE_URL
+from ..config import MCP_SSE_URL
 from ..log_utils import mcp_logger
 
 # 重试配置
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0  # 秒
-RETRY_BACKOFF_FACTOR = 2.0
 
-# 缓存（避免重复连接）
-_cached_tools: List[BaseTool] | None = None
-_cache_time: float = 0
+# TTL 缓存（避免重复连接）
 CACHE_TTL = 300  # 5分钟缓存
+_tools_cache: TTLCache[str, List[BaseTool]] = TTLCache(maxsize=4, ttl=CACHE_TTL)
 
 
 async def load_mcp_tools(force_refresh: bool = False) -> List[BaseTool]:
     """
-    异步加载 MCP 工具列表（带重试和缓存）.
-
-    Args:
-        force_refresh: 强制刷新缓存
-
-    Returns:
-        MCP 工具列表，连接失败时返回空列表
+    异步加载 MCP 工具列表（使用 tenacity 指数退避 + cachetools.TTLCache）.
     """
-    global _cached_tools, _cache_time
-
-    # 检查缓存
-    if not force_refresh and _cached_tools is not None:
-        if time.time() - _cache_time < CACHE_TTL:
-            return _cached_tools
+    if not force_refresh and "erp" in _tools_cache:
+        return _tools_cache["erp"]
 
     mcp_logger.info(f"Connecting to MCP Server: {MCP_SSE_URL}")
 
-    last_error = None
-    for attempt in range(MAX_RETRIES):
-        try:
-            client = MultiServerMCPClient(
-                {
-                    "erp": {
-                        "url": MCP_SSE_URL,
-                        "transport": "sse",
-                    }
+    try:
+        async for attempt in AsyncRetrying(
+            stop=stop_after_attempt(MAX_RETRIES),
+            wait=wait_exponential(multiplier=RETRY_BASE_DELAY, min=RETRY_BASE_DELAY, max=10),
+            retry=retry_if_exception_type(Exception),
+            reraise=True,
+        ):
+            with attempt:
+                from ..observability import current_trace_headers
+                trace_headers = current_trace_headers()
+                erp_cfg = {
+                    "url": MCP_SSE_URL,
+                    "transport": "sse",
                 }
-            )
-
-            tools = await client.get_tools()
-
-            if tools:
-                _cached_tools = tools
-                _cache_time = time.time()
-                mcp_logger.info(
-                    f"Loaded {len(tools)} MCP tools: {[t.name for t in tools]}"
-                )
-                return tools
-            else:
+                if trace_headers:
+                    erp_cfg["headers"] = trace_headers
+                client = MultiServerMCPClient({"erp": erp_cfg})
+                tools = await client.get_tools()
+                if tools:
+                    _tools_cache["erp"] = tools
+                    mcp_logger.info(
+                        f"Loaded {len(tools)} MCP tools: {[t.name for t in tools]}"
+                    )
+                    return tools
                 mcp_logger.warning("MCP Server returned 0 tools")
                 return []
-
-        except Exception as e:
-            last_error = e
-            delay = RETRY_BASE_DELAY * (RETRY_BACKOFF_FACTOR ** attempt)
-            mcp_logger.warning(
-                f"MCP connection attempt {attempt + 1}/{MAX_RETRIES} failed: {e}. "
-                f"Retrying in {delay:.1f}s..."
-            )
-            if attempt < MAX_RETRIES - 1:
-                await asyncio.sleep(delay)
-
-    mcp_logger.error(
-        f"All {MAX_RETRIES} MCP connection attempts failed. Last error: {last_error}. "
-        f"Agent will operate without ERP tools."
-    )
-    return []
+    except Exception as e:
+        mcp_logger.error(
+            f"All {MAX_RETRIES} MCP connection attempts failed. Last error: {e}. "
+            f"Agent will operate without ERP tools."
+        )
+        return []
 
 
 def load_mcp_tools_sync(force_refresh: bool = False) -> List[BaseTool]:
     """
     同步包装：加载 MCP 工具列表
-
-    处理各种事件循环状态：
-    - 无事件循环 → asyncio.run()
-    - 有运行中的事件循环 → ThreadPoolExecutor + asyncio.run()
     """
-    # 先检查缓存
-    global _cached_tools, _cache_time
-    if not force_refresh and _cached_tools is not None:
-        if time.time() - _cache_time < CACHE_TTL:
-            return _cached_tools
+    if not force_refresh and "erp" in _tools_cache:
+        return _tools_cache["erp"]
 
     try:
         loop = asyncio.get_running_loop()
