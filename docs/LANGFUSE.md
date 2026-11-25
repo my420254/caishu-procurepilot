@@ -1,8 +1,6 @@
-# Langfuse 接入
+# Langfuse 全景脱敏可观测与 Bad Case 飞轮
 
-安装 `pip install -r requirements-observability.txt`，重启后端。默认关闭，缺少配置时保持正常业务执行。
-
-本地 `.env` 配置（密钥不要提交）：
+## 1. 环境配置（`.env` 勿提交）
 
 ```dotenv
 ERP_LANGFUSE_ENABLED=true
@@ -12,34 +10,45 @@ LANGFUSE_SECRET_KEY=填写项目密钥
 ERP_TRACE_HASH_KEY=本地随机长字符串
 ERP_TRACE_ENVIRONMENT=development
 ERP_TRACE_RELEASE=填写Git版本
-# 仅当本机代理不能访问该域名而直连可用时开启
-ERP_LANGFUSE_DIRECT=false
+# 默认 redacted_full（全景脱敏）；极端合规现场可切回 metadata_only
+ERP_LANGFUSE_CONTENT_POLICY=redacted_full
 ```
 
-网页每次 stream/resume 是独立 Trace，同一会话通过 HMAC 假名化的 session_id 关联。模型、工具、子链路通过回调 run_id 建立父子关系。记录锁等待、首个用户可见Token、结束状态、模型Token、审查决策、Grader事件、HITL中断/恢复、WARM注入字符数、Skills读取与目录耗时、沙箱创建/认领尝试/健康与恢复耗时。
+---
 
-## 数据边界
+## 2. 全景脱敏策略（`redacted_full`）
 
-自定义 LangChain 回调不转发输入输出、工具参数、错误正文、订单内容、记忆正文或文件内容。不得同时加一个未脱敏的官方回调。业务拒绝和等待审批不是执行失败，完成状态也不是有标注的任务验收成功。工具错误识别覆盖异常、ToolMessage error以及顶层数值code>=400，不保证识别所有嵌套ERP错误。
+`src/agent/observability.py` 提供递归脱敏器 `redact_payload(obj)`：
 
-SDK异步批量发送，网络失败不作为业务失败；退出最多等待3秒flush，等待超时不代表后台线程强制终止。未知价格不声明成本为零，也不据Token断言费用节省。遥测可能因断网/退出丢失，不能代替持久业务审计或权限校验。DIRECT开关只把Langfuse主机加入当前进程NO_PROXY，不改变其他域名代理。
+- **精准脱敏凭证与个人隐私**：
+  - 键名命中 `password` / `secret` / `token` / `api_key` / `authorization` / `cookie` / `private_key` → `[REDACTED]`；
+  - 文本命中 `Bearer <jwt>`、`sk-*` 密钥、11 位中国大陆手机号 → `[REDACTED]`；邮箱局部掩码为 `[REDACTED]@domain`。
+- **100% 保留研发诊断上下文**：
+  - 完整系统与子智能体提示词、按需披露的 Skill 正文、WARM/COLD 记忆召回、23 个原子 MCP 工具完整入参/回执、沙箱代码、Rubric 打分与扣分理由、脱敏后异常类型与堆栈；
+  - 超长单字段按 `16,000` 字符头尾截断防撑爆上报接口。
+- **零静默吞错与业务零阻断**：
+  - 远端 Langfuse 断网或返回 500 时，通过 `agent_logger.warning` 输出明确告警，绝不 `except: pass`，同时保证对话主链路与 SSE 流 100% 正常完成。
 
-认领埋点是一次尝试成功返回，不等于命中预热池；健康埋点可能包含节流跳过，不代表每次实际ping。恢复成功不证明所有依赖安装均成功。单独的记忆检索命中数、审批等待跨Trace时长和依赖恢复明细尚未覆盖，不能据现有事件推断这些指标。
+---
 
-## 评测报告导入
+## 3. Bad Case 数据飞轮（`evals/langfuse_flywheel.py`）
 
-`python -m evals.upload_langfuse --suite business` 默认只读预览36条；`--suite routing` 预览 800 条路由合成样本的评测记录。确认后加 `--send` 上传。上传仅固定历史报告的指标和分数，不伪装新执行，不发送正文。重复运行会创建新的导入，比较时按batch、split和provider筛选。
+```bash
+# 1. 导出低分/失败/高耗时 Bad Case（自动二次脱敏）
+python -m evals.langfuse_flywheel export-bad-cases \
+  --input traces.json \
+  --output evals/golden/bad_cases.jsonl \
+  --max-score 0.7
 
-本版优先实现元数据和评分；合成正文上传暂不开放，以避免误把文件路径中的业务内容当成测试资料。开发测试：`python -m unittest src.test.test_observability -q`。
+# 2. 新旧 Prompt 对比回归
+python -m evals.langfuse_flywheel compare-prompts \
+  --dataset evals/golden/bad_cases.jsonl \
+  --baseline v1-old \
+  --candidate v2-new
+```
 
-## 验收
+## 4. 单元测试与静态检查
 
-先用合成问候和模拟业务检查Trace与session，再检查审批中断/拒绝、故障恢复。真实业务上传前确认本地密钥仅在忽略文件中。已在聊天中展示的Secret Key建议撤销换新；本地运行不消除云端密钥泄露风险。
-
-### 2026-10-23 接入验证记录
-
-- 完成云端认证和 LangGraph 脚本化模型冒烟测试；云端可见请求、链路与模型的 4 条 observation，检查其 input/output 均为空。此次冒烟不调用真实 ERP，也不消耗对话模型额度。
-- 已导入 36 条业务历史报告及 800 条路由历史报告，云端核对共 836 条历史 observation；这些是既有结果导入，不是新执行的 836 次任务。
-- 回归覆盖遥测开关、数据脱敏、并发上下文隔离、异常状态，以及 Skills、沙箱生命周期、记忆、业务评测与路由逻辑。未以本次验证替代真实 Docker 故障切换或 ERP 写入全链路验收。
-
-本地后端需要重启，运行中的旧进程不会自动加载这些修改。重启后发起一个简单对话，在 Langfuse 的 Traces 中按 `erp.request` 查看；同一会话的请求可通过 Sessions 关联。模型未返回 usage 时，不会凭空生成 Token 或成本数字。关闭 `ERP_LANGFUSE_ENABLED` 并重启即可停止应用遥测。
+```bash
+.venv/bin/pytest -p asyncio src/test/test_observability.py src/test/test_langfuse_flywheel.py -v
+```
