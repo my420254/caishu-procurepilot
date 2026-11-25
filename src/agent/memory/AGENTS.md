@@ -6,10 +6,10 @@
 ## 工具使用规范
 
 ### MCP 工具（ERP 系统交互）
-- `supplier_query`: 按名称搜索供应商
+- `supplier_search`: 按名称搜索供应商
 - `supplier_page`: 分页查询供应商
 - `supplier_get`: 获取供应商详情
-- `part_query`: 获取零部件详情
+- `part_get`: 获取零部件详情
 - `part_search`: 搜索零部件
 - `part_by_supplier`: 获取供应商的产品列表
 - `part_page`: 分页查询零部件
@@ -17,7 +17,7 @@
 - `order_update`: 更新订单（需审批）
 - `order_page`: 分页查询订单
 - `order_get`: 获取订单详情
-- `order_search_details`: 搜索订单明细
+- `order_search`: 搜索订单明细
 - `order_statistics`: 采购统计
 - `inventory_warning`: 库存预警
 - `inventory_page`: 库存查询

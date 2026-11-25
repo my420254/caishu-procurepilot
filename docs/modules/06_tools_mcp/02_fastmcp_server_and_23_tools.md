@@ -19,9 +19,9 @@
 
 | 业务域 | 注册函数 (`tools/*.py`) | Tool 数量 | 全部标准 MCP 工具名 | 对应 Go HTTP 端点范围 |
 | :--- | :--- | :---: | :--- | :--- |
-| **供应商** | `register_supplier_tools` | **5** | `supplier_query`, `supplier_page`, `supplier_get`, `supplier_create`, `supplier_update_status` | `/api/suppliers/*` |
-| **零部件** | `register_parts_tools` | **5** | `part_query`, `part_search`, `part_by_supplier`, `part_page`, `part_create` | `/api/parts/*` |
-| **采购订单** | `register_order_tools` | **7** | `order_create`, `order_update`, `order_page`, `order_get`, `order_search_details`, `order_statistics`, `order_update_status` | `/api/orders/*` |
+| **供应商** | `register_supplier_tools` | **5** | `supplier_search`, `supplier_page`, `supplier_get`, `supplier_create`, `supplier_update_status` | `/api/suppliers/*` |
+| **零部件** | `register_parts_tools` | **5** | `part_get`, `part_search`, `part_by_supplier`, `part_page`, `part_create` | `/api/parts/*` |
+| **采购订单** | `register_order_tools` | **7** | `order_create`, `order_update`, `order_page`, `order_get`, `order_search`, `order_statistics`, `order_update_status` | `/api/orders/*` |
 | **库存台账** | `register_inventory_tools` | **6** | `inventory_warning`, `inventory_page`, `inventory_check`, `inventory_inbound`, `inventory_outbound`, `inventory_get` | `/api/inventory/*` |
 | **总计** | 4 个注册模块 | **23** | **严格对齐 YAML 子 Agent 权限白名单** | **覆盖 Go 路由 `/api/*` 全量 23 接口** |
 

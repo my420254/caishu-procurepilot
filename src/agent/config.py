@@ -98,7 +98,7 @@ SUMMARIZATION_THRESHOLD = 0.85  # 上下文窗口占用达到 85% 时触发自�
 # 15 个只读 MCP 查询工具（所有已登录角色均可继承）
 MCP_READONLY_TOOLS: frozenset[str] = frozenset({
     # 物料 (4)
-    "part_query",
+    "part_get",
     "part_search",
     "part_by_supplier",
     "part_page",
@@ -108,13 +108,13 @@ MCP_READONLY_TOOLS: frozenset[str] = frozenset({
     "inventory_check",
     "inventory_get",
     # 供应商 (3)
-    "supplier_query",
+    "supplier_search",
     "supplier_page",
     "supplier_get",
     # 采购订单 (4)
     "order_page",
     "order_get",
-    "order_search_details",
+    "order_search",
     "order_statistics",
 })
 

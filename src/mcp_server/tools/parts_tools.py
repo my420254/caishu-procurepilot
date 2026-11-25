@@ -1,6 +1,6 @@
 """
 产品/零部件管理 MCP 工具
-part_query / part_search / part_by_supplier / part_page
+part_get / part_search / part_by_supplier / part_page / part_create
 """
 from fastmcp import FastMCP
 from ..http_base import compact_json, erp_client
@@ -10,7 +10,7 @@ def register_parts_tools(mcp: FastMCP):
     """注册零部件管理工具到 MCP Server"""
 
     @mcp.tool()
-    async def part_query(id: int | None = None, part_code: str | None = None) -> str:
+    async def part_get(id: int | None = None, part_code: str | None = None) -> str:
         """获取单个零部件的详细信息（支持按数字 ID 或业务编码 part_code 查询）。
 
         Args:

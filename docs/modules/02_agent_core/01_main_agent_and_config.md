@@ -42,7 +42,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **主 Agent (`procurement-main-agent`)** | 具备全量工具视图 + 子 Agent 委派权 + 全局规划与 Todo | 主导 Harness 阶段转换、全局规划与兜底 `INTERRUPT_ON_TOOLS` (`order_create`/`order_update`) |
 | **采购分析师 (`procurement-analyst`)** | `part_*`, `supplier_*`, `order_get/page/statistics`, `inventory_*`（除入出库）+ `generate_chart` | **完全只读**：物理剔除建单/改单/出入库写工具；负责比价汇总、图表分析与标准 Markdown 输出契约 |
-| **采购订单专家 (`procurement-order`)** | `order_create`, `order_update`, `order_get`, `order_page`, `order_update_status`, `request_order_info`, `part/supplier_query` | **写前必停**：缺失要素调 `request_order_info` 中断补单；提交建单/改单/改状态时由 YAML `interrupt_on` 物理挂起审批 |
+| **采购订单专家 (`procurement-order`)** | `order_create`, `order_update`, `order_get`, `order_page`, `order_update_status`, `request_order_info`, `part_get / supplier_search` | **写前必停**：缺失要素调 `request_order_info` 中断补单；提交建单/改单/改状态时由 YAML `interrupt_on` 物理挂起审批 |
 
 ### 2. 输出契约强约束（`build_output_contract_prompt`）
 [`src/agent/subagents/loader.py`](file:///home/yang/ERP-AGENT-open-source/src/agent/subagents/loader.py#L80-L108) 自动把 YAML 中的 `output_format.sections`（例如订单专家的 `operation_type / order_summary / status / approval_needed / next_steps`）渲染为子 Agent 提示词末尾的**强制输出契约**，缺少任一分节将被主 Agent 的 `SafeRubricMiddleware` 打回返工。

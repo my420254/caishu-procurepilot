@@ -1,6 +1,6 @@
 """
 供应商管理 MCP 工具
-supplier_query / supplier_page / supplier_get
+supplier_search / supplier_page / supplier_get / supplier_create / supplier_update_status
 """
 from fastmcp import FastMCP
 from ..http_base import compact_json, erp_client
@@ -10,7 +10,7 @@ def register_supplier_tools(mcp: FastMCP):
     """注册供应商管理工具到 MCP Server"""
 
     @mcp.tool()
-    async def supplier_query(name: str) -> str:
+    async def supplier_search(name: str) -> str:
         """根据名称关键字搜索供应商。
 
         Args:

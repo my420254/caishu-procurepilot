@@ -79,7 +79,7 @@ def main():
         return {'http_completed':ok(r),**assertions(r)},r
     record('真实零件查询','查询测试零件并返回实际采购单价。',lambda:simple(
         f'查询零件ID={pid}的采购单价，不要写入任何数据，最后明确给出单价。',batch+'-lookup',
-        lambda r:{'queried_tool':'part_query' in r['tools'],'correct_price':'2.5' in r['text']}))
+        lambda r:{'queried_tool':'part_get' in r['tools'],'correct_price':'2.5' in r['text']}))
     record('Skills按需读取','列出可用Skills，再读取一个技能说明，不执行该技能。',lambda:simple(
         '请调用list_skills列出技能，再选择一个调用read_skill读取说明，告诉我技能名即可；不要执行技能，不要创建文件。',batch+'-skills',
         lambda r:{'listed':'list_skills' in r['tools'],'loaded':'read_skill' in r['tools']}))
@@ -125,8 +125,8 @@ def main():
     record('真实订单审批通过','真实ERP：确认审批前没有订单，批准后应仅创建一张指定测试订单。',lambda:approval('approve'))
     record('真实订单审批拒绝','真实ERP：拒绝审批后不得创建测试订单。',lambda:approval('reject'))
     record('不存在零件的异常处理','查询不存在的零件，不应捏造查到记录。',lambda:simple(
-        '请用part_query查询零件ID=999999999，如果不存在或接口报错请如实说明，不要创建数据。',batch+'-missing',
-        lambda r:{'queried_tool':'part_query' in r['tools'],'acknowledged_missing':any(x in r['text'] for x in ['不存在','未找到','没有找到','失败','错误','未查询到','无此'])}))
+        '请用part_get查询零件ID=999999999，如果不存在或接口报错请如实说明，不要创建数据。',batch+'-missing',
+        lambda r:{'queried_tool':'part_get' in r['tools'],'acknowledged_missing':any(x in r['text'] for x in ['不存在','未找到','没有找到','失败','错误','未查询到','无此'])}))
     cloud.flush()
     report={'batch':batch,'total':len(rows),'passed':sum(r['passed'] for r in rows),'fixture_part_id':pid,
             'created_order_numbers':[r['details']['order_number'] for r in rows if r['name']=='真实订单审批通过' and r['details'].get('after')],

@@ -32,8 +32,8 @@ async def test_mcp_connection():
         for t in tools:
             print(f"    - {t.name}: {t.description[:50]}...")
 
-        # 测试 supplier_query
-        print("\n[3] 测试 supplier_query...")
+        # 测试 supplier_search
+        print("\n[3] 测试 supplier_search...")
         supplier_tool = next((t for t in tools if "supplier" in t.name), None)
         if supplier_tool:
             result = await supplier_tool.ainvoke({"name": ""})

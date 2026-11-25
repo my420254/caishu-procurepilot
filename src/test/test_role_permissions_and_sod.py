@@ -19,7 +19,7 @@ def _fake_tool(name: str):
 
 ALL_23_MCP_NAMES = (
     # Parts (5)
-    "part_query",
+    "part_get",
     "part_search",
     "part_by_supplier",
     "part_page",
@@ -32,7 +32,7 @@ ALL_23_MCP_NAMES = (
     "inventory_inbound",
     "inventory_outbound",
     # Suppliers (5)
-    "supplier_query",
+    "supplier_search",
     "supplier_page",
     "supplier_get",
     "supplier_create",
@@ -40,7 +40,7 @@ ALL_23_MCP_NAMES = (
     # Orders (7)
     "order_page",
     "order_get",
-    "order_search_details",
+    "order_search",
     "order_statistics",
     "order_create",
     "order_update",

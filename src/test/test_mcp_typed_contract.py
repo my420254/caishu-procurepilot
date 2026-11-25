@@ -121,7 +121,7 @@ async def test_order_create_and_update_typed_validation_rejects_bad_inputs():
 
 
 @pytest.mark.asyncio
-async def test_business_code_lookup_for_part_query_and_order_get():
+async def test_business_code_lookup_for_part_get_and_order_get():
     from src.mcp_server.tools.order_tools import register_order_tools
     from src.mcp_server.tools.parts_tools import register_parts_tools
 
@@ -129,7 +129,7 @@ async def test_business_code_lookup_for_part_query_and_order_get():
     register_parts_tools(mcp)
     register_order_tools(mcp)
     tools = {t.name: t for t in await mcp.list_tools()}
-    part_query = tools["part_query"].fn
+    part_get = tools["part_get"].fn
     order_get = tools["order_get"].fn
 
     with (
@@ -142,7 +142,7 @@ async def test_business_code_lookup_for_part_query_and_order_get():
                 "data": {"records": [{"id": 7, "partCode": "PT-HAR-01", "name": "谐波减速机"}]},
             }
         )
-        res_part = json.loads(await part_query(part_code="PT-HAR-01"))
+        res_part = json.loads(await part_get(part_code="PT-HAR-01"))
         assert res_part["code"] == 200
         assert res_part["data"]["partCode"] == "PT-HAR-01"
 
@@ -199,7 +199,7 @@ async def test_write_idempotency_middleware_covers_order_create_and_stock():
     assert seen["order_create"]["request_id"] == "call_ord_1"
 
     await mw.awrap_tool_call(
-        _Req({"name": "part_query", "id": "call_pq_1", "args": {"id": 1}}),
+        _Req({"name": "part_get", "id": "call_pq_1", "args": {"id": 1}}),
         handler,
     )
-    assert "request_id" not in seen["part_query"]
+    assert "request_id" not in seen["part_get"]

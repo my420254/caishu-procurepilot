@@ -83,6 +83,6 @@ sequenceDiagram
 ## 四、面试常见追问
 
 1. **为什么把 `SandboxCircuitBreakerMiddleware` 的失败列表限制在 `SANDBOX_TOOLS` 10 个工具，而不包住 MCP 采购工具？**
-   - 容器进程卡死或 `seccomp` 被拒时反复调 `run_code`/`generate_chart` 极易卡死整条对话流；而 Go 采购 API `order_create`/`part_query` 自身带 HTTP 超时和确定性业务异常（如“零件不存在 400”、“库存不足 409”），业务异常不属于基础设施宕机，如果误把“连续输入 3 次缺库存报错”算进熔断跳闸，会把正常的业务反馈错误封杀 60 秒！因此精确限定作用域至关重要。
+   - 容器进程卡死或 `seccomp` 被拒时反复调 `run_code`/`generate_chart` 极易卡死整条对话流；而 Go 采购 API `order_create`/`part_get` 自身带 HTTP 超时和确定性业务异常（如“零件不存在 400”、“库存不足 409”），业务异常不属于基础设施宕机，如果误把“连续输入 3 次缺库存报错”算进熔断跳闸，会把正常的业务反馈错误封杀 60 秒！因此精确限定作用域至关重要。
 2. **`MemoryUpdateMiddleware` 提取偏好会不会把用户说错又反悔、或者外部爬虫返回的一句话误记为长期偏好？**
    - 仅提取人类用户真实表达的消息并经冲突消解规则与 `MemoryKeeper` 持久化；在独立记忆回归集 `test_memory_layer` 中 **34/34 项全过**。

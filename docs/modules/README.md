@@ -157,7 +157,7 @@ Core->>Mw: wrap_model_call 刷新 WARM 记忆 (<=4000字) 与 LIVE_SKILL_CATALOG
 Note over Core,PgDB: 阶段三：委派子Agent并触发 HITL 人工审批中断
 Core->>Core: 主Agent调用 task 委派 procurement-order 子Agent
 Core-->>WebApi: values 流产出 phase=executing
-Core->>McpGw: 检索零件与供应商信息 (part_query / supplier_get)
+Core->>McpGw: 检索零件与供应商信息 (part_get / supplier_get)
 McpGw->>ErpGo: GET /api/parts/query & /api/suppliers/get
 ErpGo-->>McpGw: 返回零件与供应商数据
 McpGw-->>Core: 返回工具结果

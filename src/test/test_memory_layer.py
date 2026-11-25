@@ -171,8 +171,8 @@ def test_extract_recent_suppliers_from_tool_calls():
     messages = [
         Msg("human", "查一下恒力机械的供货情况"),
         Msg("ai", "", tool_calls=[
-            {"name": "supplier_query", "args": {"name": "恒力机械"}},
-            {"name": "supplier_query", "args": {"name": "力帆实业"}},
+            {"name": "supplier_search", "args": {"name": "恒力机械"}},
+            {"name": "supplier_search", "args": {"name": "力帆实业"}},
         ]),
     ]
     updates = extract_preferences(messages)
@@ -531,7 +531,7 @@ def test_part_args_do_not_leak_into_suppliers():
         Msg("human", "查一下恒力机械有没有刹车片"),
         Msg("ai", "", tool_calls=[
             {"name": "part_search", "args": {"keyword": "刹车片"}},
-            {"name": "supplier_query", "args": {"name": "恒力机械"}},
+            {"name": "supplier_search", "args": {"name": "恒力机械"}},
         ]),
     ]
     updates = extract_preferences(messages)
@@ -546,7 +546,7 @@ def test_consolidate_end_to_end():
     keeper = MemoryKeeper(store, "u1")
     messages = [
         Msg("human", "以后都用饼图"),
-        Msg("ai", "", tool_calls=[{"name": "supplier_query", "args": {"name": "恒力机械"}}]),
+        Msg("ai", "", tool_calls=[{"name": "supplier_search", "args": {"name": "恒力机械"}}]),
         Msg("ai", "已生成对比报告。"),
     ]
     result = keeper.consolidate(messages, thread_id="t-42")
@@ -595,7 +595,7 @@ def test_subagent_tool_matching():
             return ""
 
     tools = [FakeTool(name=name) for name in
-             ("order_create", "order_page", "supplier_query", "reorder_item")]
+             ("order_create", "order_page", "supplier_search", "reorder_item")]
 
     specs = resolve_subagent_tools(
         [{"name": "sa", "description": "d", "system_prompt": "p", "tools": ["order"]}],
@@ -604,7 +604,7 @@ def test_subagent_tool_matching():
     matched = [t.name for t in specs[0]["tools"]]
     assert "order_create" in matched and "order_page" in matched, matched
     assert "reorder_item" not in matched, f"子串误命中: {matched}"
-    assert "supplier_query" not in matched, matched
+    assert "supplier_search" not in matched, matched
 
 
 @test
@@ -621,7 +621,7 @@ def test_middleware_smoke():
     store = FakeStore()
     messages = [
         Msg("human", "以后都用饼图"),
-        Msg("ai", "", tool_calls=[{"name": "supplier_query", "args": {"name": "恒力机械"}}]),
+        Msg("ai", "", tool_calls=[{"name": "supplier_search", "args": {"name": "恒力机械"}}]),
         Msg("ai", "好的，已生成对比报告。"),
     ]
     state = {"messages": messages}

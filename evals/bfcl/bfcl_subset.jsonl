@@ -1,4 +1,4 @@
-{"id":"bfcl-01","category":"simple_rest","prompt":"查询零件编号为 PT-001 的物料详情。","expected_tool":"part_query","expected_args":{"part_code":"PT-001"}}
+{"id":"bfcl-01","category":"simple_rest","prompt":"查询零件编号为 PT-001 的物料详情。","expected_tool":"part_get","expected_args":{"part_code":"PT-001"}}
 {"id":"bfcl-02","category":"simple_rest","prompt":"搜索名称包含“谐波减速机”的零部件。","expected_tool":"part_search","expected_args":{"name":"谐波减速机"}}
 {"id":"bfcl-03","category":"simple_rest","prompt":"查询当前库存低于安全库存的预警物料。","expected_tool":"inventory_warning","expected_args":{}}
 {"id":"bfcl-04","category":"simple_rest","prompt":"执行库存盘点，查看总SKU和总库存价值。","expected_tool":"inventory_check","expected_args":{}}

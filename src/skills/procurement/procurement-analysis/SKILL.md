@@ -13,10 +13,10 @@ version: 1.0.0
 ## 5步分析流程
 
 ### Step 1: 数据采集
-- 调用 `supplier_query` / `supplier_page` 获取供应商数据
+- 调用 `supplier_search` / `supplier_page` 获取供应商数据
 - 调用 `part_search` / `part_page` 获取零部件数据
 - 调用 `inventory_warning` / `inventory_page` 获取库存数据
-- 调用 `order_search_details` / `order_statistics` 获取订单数据
+- 调用 `order_search` / `order_statistics` 获取订单数据
 
 ### Step 2: 数据清洗与整理
 - 使用 pandas DataFrame 整理原始数据

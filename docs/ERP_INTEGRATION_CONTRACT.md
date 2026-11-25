@@ -52,7 +52,7 @@
 
 | MCP 工具名 | HTTP 方法与路径 | 关键入参 / 映射说明 |
 | :--- | :--- | :--- |
-| `part_query` | `GET /api/parts/get/:id` | 支持 `id` 或 `part_code`（按 `partCode` 精确匹配） |
+| `part_get` | `GET /api/parts/get/:id` | 支持 `id` 或 `part_code`（按 `partCode` 精确匹配） |
 | `part_search` | `GET /api/parts/search` | Query: `name` |
 | `part_by_supplier` | `GET /api/parts/supplier/:supplierId` | Path: `supplierId` |
 | `part_page` | `GET /api/parts/page` | Query: `current`, `size`, `name`, `category`, `supplierId` |
@@ -73,7 +73,7 @@
 
 | MCP 工具名 | HTTP 方法与路径 | 关键入参 / 映射说明 |
 | :--- | :--- | :--- |
-| `supplier_query` | `GET /api/suppliers/search` | Query: `name` |
+| `supplier_search` | `GET /api/suppliers/search` | Query: `name` |
 | `supplier_page` | `GET /api/suppliers/page` | Query: `current`, `size`, `name`, `status`, `creditRating` |
 | `supplier_get` | `GET /api/suppliers/get/:id` | Path: `id` |
 | `supplier_create` | `POST /api/suppliers/create` | JSON: `supplierCode`, `name`, `creditRating`, `status`, 等 |
@@ -87,7 +87,7 @@
 | `order_update` | `PUT /api/orders/update/:id` | 强类型 Pydantic 入参映射为 `totalAmount`, `remark`, `orderDetail[]` |
 | `order_page` | `GET /api/orders/page` | Query: `current`, `size`, `orderNumber`, `status`, `startDate`, `endDate` |
 | `order_get` | `GET /api/orders/get/:id` | 支持 `id` 或 `order_number`（按 `orderNumber` 精确匹配） |
-| `order_search_details` | `GET /api/orders/search-details` | Query: `partName`, `startDate`, `endDate` |
+| `order_search` | `GET /api/orders/search-details` | Query: `partName`, `startDate`, `endDate` |
 | `order_statistics` | `GET /api/orders/statistics` | Query: `startDate`, `endDate` |
 | `order_update_status` | `PATCH /api/orders/update-status/:id` | Path: `id`, Query: `status` (`0..4`), Header: `X-User-Id`（SoD 防自批） |
 

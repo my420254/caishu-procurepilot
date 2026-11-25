@@ -1,6 +1,6 @@
 """
 采购订单管理 MCP 工具
-order_create / order_update / order_page / order_get / order_search_details / order_statistics / order_update_status
+order_create / order_update / order_page / order_get / order_search / order_statistics / order_update_status
 """
 from __future__ import annotations
 
@@ -216,7 +216,7 @@ def register_order_tools(mcp: FastMCP):
         return compact_json({"code": 200, "message": "success", "data": matched})
 
     @mcp.tool()
-    async def order_search_details(
+    async def order_search(
         part_name: str = None,
         start_date: str = None,
         end_date: str = None,

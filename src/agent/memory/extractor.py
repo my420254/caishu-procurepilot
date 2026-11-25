@@ -51,7 +51,7 @@ _SUPPLIER_NAME_RE = re.compile(r"([\u4e00-\u9fffA-Za-z0-9]{2,12})(?:供应商|�
 # "钱江摩托这两家供应商" 里的"这两家"是指示/量词，不是名字的一部分
 _SUPPLIER_TRAILING_NOISE = "这两那的几家等了的"
 
-_SUPPLIER_TOOLS = ("supplier_query", "supplier_get", "supplier_page")
+_SUPPLIER_TOOLS = ("supplier_search", "supplier_get", "supplier_page")
 
 # 任务类型关键词（与 harness_config.yaml 的 task_types 保持一致）
 TASK_TYPE_KEYWORDS = {

@@ -50,7 +50,7 @@ async def test_simple_query(agent):
         print(f"    ⚠ 查询失败: {e}\n")
 
 
-async def test_supplier_query(agent):
+async def test_supplier_search(agent):
     """测试供应商查询"""
     print("[3] 测试供应商查询: '查询所有供应商'")
     config = {"configurable": {"thread_id": "test-e2e-002"}}
@@ -105,7 +105,7 @@ async def main():
         return
 
     await test_simple_query(agent)
-    await test_supplier_query(agent)
+    await test_supplier_search(agent)
     await test_inventory_warning(agent)
 
     print("=" * 60)

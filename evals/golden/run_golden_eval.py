@@ -164,7 +164,7 @@ async def run_golden_eval() -> dict[str, Any]:
         }
 
         # E-MCP-02: business code lookup + idempotency
-        by_code = json.loads(await mcp_tools["part_query"].fn(part_code=part_code)) if part_code else {"code": 200}
+        by_code = json.loads(await mcp_tools["part_get"].fn(part_code=part_code)) if part_code else {"code": 200}
         by_order_num = json.loads(await mcp_tools["order_get"].fn(order_number=po_num))
         # Repeat same order_create -> idempotent 200, 1 row in DB
         dup_res = json.loads(

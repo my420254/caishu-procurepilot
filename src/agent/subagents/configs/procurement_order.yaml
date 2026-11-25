@@ -10,9 +10,9 @@ tools:
   - order_page
   - order_update_status
   - request_order_info
-  - part_query
+  - part_get
   - part_search
-  - supplier_query
+  - supplier_search
   - supplier_get
 
 # ===== 上下文传递协议 =====
@@ -112,7 +112,7 @@ system_prompt: |
   ## 数据校验规则
   - quantity 必须 >= 1
   - unitPrice 必须 > 0
-  - partId 必须是有效的零部件ID（可用 part_query 验证）
+  - partId 必须是有效的零部件ID（可用 part_get 或 part_search 验证）
   - orderNumber 不能重复
 
   ## 输出规范
