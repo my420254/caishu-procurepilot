@@ -374,3 +374,56 @@ func TestTraceIDPropagationAndSanitization(t *testing.T) {
 		t.Fatalf("expected generated 36-char UUIDv7, got %q", got)
 	}
 }
+
+func TestOrderSoDPreventsSelfApproval(t *testing.T) {
+	h := newServer(t)
+	partSearch := call(t, h, http.MethodGet, "/api/parts/search?name=伺服电机", nil)
+	part := partSearch["data"].([]any)[0].(map[string]any)
+	partID := int64(part["id"].(float64))
+	price := part["purchasePrice"].(float64)
+
+	bodyBytes, _ := json.Marshal(map[string]any{
+		"orderNumber": "PO-SOD-TEST-001",
+		"totalAmount": price * 3,
+		"orderDetail": []map[string]any{{"partId": partID, "quantity": 3, "unitPrice": price}},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/orders/create", bytes.NewReader(bodyBytes))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Id", "approver-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var createResp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &createResp); err != nil {
+		t.Fatalf("decode createResp: %v", err)
+	}
+	if codeOf(t, createResp) != 200 {
+		t.Fatalf("create failed: %v", createResp)
+	}
+	orderData := createResp["data"].(map[string]any)
+	if orderData["createdBy"] != "approver-1" {
+		t.Fatalf("expected createdBy=approver-1, got %v", orderData["createdBy"])
+	}
+	orderID := int64(orderData["id"].(float64))
+
+	// Same user approver-1 trying to approve own order -> 403 SoD violation
+	selfReq := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/orders/update-status/%d?status=1", orderID), nil)
+	selfReq.Header.Set("X-User-Id", "approver-1")
+	selfRec := httptest.NewRecorder()
+	h.ServeHTTP(selfRec, selfReq)
+	var selfResp map[string]any
+	_ = json.Unmarshal(selfRec.Body.Bytes(), &selfResp)
+	if codeOf(t, selfResp) != 403 {
+		t.Fatalf("expected 403 SoD rejection for self-approval, got %v", selfResp)
+	}
+
+	// Peer approver-2 can approve -> 200
+	peerReq := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/orders/update-status/%d?status=1", orderID), nil)
+	peerReq.Header.Set("X-User-Id", "approver-2")
+	peerRec := httptest.NewRecorder()
+	h.ServeHTTP(peerRec, peerReq)
+	var peerResp map[string]any
+	_ = json.Unmarshal(peerRec.Body.Bytes(), &peerResp)
+	if codeOf(t, peerResp) != 200 {
+		t.Fatalf("expected 200 for peer approver-2, got %v", peerResp)
+	}
+}

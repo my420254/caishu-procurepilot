@@ -407,6 +407,9 @@ func Code(err error) (int, string) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return 404, "not found"
 	}
+	if errors.Is(err, errSelfApprovalForbidden) {
+		return 403, err.Error()
+	}
 	if errors.Is(err, errInsufficientStock) ||
 		errors.Is(err, errIllegalStatusTransition) ||
 		errors.Is(err, errPartCodeExists) ||
@@ -451,7 +454,7 @@ func (s *Service) orderView(o Order, details []OrderDetail) map[string]any {
 	}
 	return map[string]any{
 		"id": o.ID, "orderNumber": o.OrderNumber, "totalAmount": o.TotalAmount,
-		"status": o.Status, "remark": o.Remark,
+		"status": o.Status, "createdBy": o.CreatedBy, "remark": o.Remark,
 		"orderTime": o.OrderTime.Format("2006-01-02 15:04:05"),
 		"orderDetail": lines,
 	}

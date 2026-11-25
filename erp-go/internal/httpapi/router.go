@@ -486,6 +486,7 @@ func (a *API) supplierStatus(c *gin.Context) {
 type orderBody struct {
 	OrderNumber string   `json:"orderNumber"`
 	TotalAmount *float64 `json:"totalAmount"`
+	CreatedBy   string   `json:"createdBy"`
 	Remark      string   `json:"remark"`
 	OrderDetail []struct {
 		PartID    int64   `json:"partId"`
@@ -496,7 +497,12 @@ type orderBody struct {
 }
 
 func toOrder(body orderBody) erp.OrderInput {
-	in := erp.OrderInput{OrderNumber: body.OrderNumber, TotalAmount: body.TotalAmount, Remark: body.Remark}
+	in := erp.OrderInput{
+		OrderNumber: body.OrderNumber,
+		TotalAmount: body.TotalAmount,
+		CreatedBy:   body.CreatedBy,
+		Remark:      body.Remark,
+	}
 	for _, d := range body.OrderDetail {
 		in.Details = append(in.Details, erp.DetailInput{
 			PartID: d.PartID, Quantity: d.Quantity, UnitPrice: d.UnitPrice, Remark: d.Remark,
@@ -512,7 +518,11 @@ func (a *API) orderCreate(c *gin.Context) {
 		fail(c, 400, "invalid JSON")
 		return
 	}
-	view, repeated, err := a.svc.CreateOrder(toOrder(body))
+	in := toOrder(body)
+	if hdrUser := strings.TrimSpace(c.GetHeader("X-User-Id")); hdrUser != "" {
+		in.CreatedBy = hdrUser
+	}
+	view, repeated, err := a.svc.CreateOrder(in)
 	if err != nil {
 		write(c, nil, err)
 		return
@@ -578,7 +588,8 @@ func (a *API) orderStatus(c *gin.Context) {
 		fail(c, 400, "status is required")
 		return
 	}
-	view, err := a.svc.UpdateOrderStatus(id, status)
+	actorUserID := strings.TrimSpace(c.GetHeader("X-User-Id"))
+	view, err := a.svc.UpdateOrderStatus(id, status, actorUserID)
 	write(c, view, err)
 }
 

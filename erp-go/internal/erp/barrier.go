@@ -45,6 +45,7 @@ var (
 	errDuplicate               = errors.New("duplicate barrier")
 	errInsufficientStock       = errors.New("insufficient stock")
 	errIllegalStatusTransition = errors.New("illegal status transition")
+	errSelfApprovalForbidden   = errors.New("SoD violation: creator cannot approve own order")
 	errPartCodeExists          = errors.New("partCode already exists")
 	errSupplierCodeExists      = errors.New("supplierCode already exists")
 )

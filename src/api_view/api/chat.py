@@ -54,6 +54,7 @@ async def stream_chat_response(
     thread_id: str,
     user_id: str = "default_user",
     username: str = "用户",
+    role: str = "buyer",
     resume_data: dict = None,
 ) -> AsyncGenerator[str, None]:
     """
@@ -65,10 +66,10 @@ async def stream_chat_response(
 
     消息累积：
     - 实时将 assistant 回复追加到 display_messages
-    - 流结束后持久化到 MongoDB
+    - 流结束后持久化到 PostgreSQL
     """
-    # 每个用户有独立 Agent（含 Proxy、中间件缓存和 SandboxManager 映射）。
-    session = await agent_loader.get_session(user_id, username)
+    # 每个用户按 (user_id, role) 拥有独立 Agent（含权限裁剪、Proxy、中间件缓存和 SandboxManager 映射）。
+    session = await agent_loader.get_session(user_id, username, role=role)
     config = traced_config(agent_loader.create_config(thread_id, user_id))
     if resume_data is not None:
         decisions = resume_data.get('decisions', []) if isinstance(resume_data, dict) else []
@@ -406,6 +407,7 @@ async def chat_stream(
             thread_id=thread_id,
             user_id=owner_user_id,
             username=user.username,
+            role=user.role,
         ),
         media_type="text/event-stream",
         headers={
@@ -434,6 +436,7 @@ async def chat_resume(
             thread_id=thread_id,
             user_id=owner_user_id,
             username=user.username,
+            role=user.role,
             resume_data=request.resume,
         ),
         media_type="text/event-stream",

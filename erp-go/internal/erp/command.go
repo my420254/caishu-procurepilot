@@ -26,6 +26,7 @@ type DetailInput struct {
 type OrderInput struct {
 	OrderNumber string
 	TotalAmount *float64
+	CreatedBy   string
 	Remark      string
 	Details     []DetailInput
 }
@@ -87,6 +88,7 @@ func (s *Service) CreateOrder(in OrderInput) (map[string]any, bool, error) {
 			OrderNumber: in.OrderNumber,
 			TotalAmount: sum,
 			Status:      0,
+			CreatedBy:   strings.TrimSpace(in.CreatedBy),
 			Remark:      in.Remark,
 			OrderTime:   time.Now(),
 		}
@@ -182,14 +184,22 @@ func nextStatus(from, to int) bool {
 }
 
 // UpdateOrderStatus 推进订单状态机（基于当前状态作为 CAS 条件，防止并发推进跳过状态）。
-func (s *Service) UpdateOrderStatus(id int64, status int) (map[string]any, error) {
+// 可选传入 actorUserID（审批人 user_id）；当审批（0->1）时若 created_by == actorUserID，返回 403 SoD 拒绝。
+func (s *Service) UpdateOrderStatus(id int64, status int, actorUserID ...string) (map[string]any, error) {
 	if status < 0 || status > 4 {
 		return nil, errVal("status must be 0..4")
+	}
+	actor := ""
+	if len(actorUserID) > 0 {
+		actor = strings.TrimSpace(actorUserID[0])
 	}
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		var o Order
 		if err := tx.First(&o, id).Error; err != nil {
 			return err
+		}
+		if status == 1 && o.Status == 0 && actor != "" && o.CreatedBy != "" && o.CreatedBy == actor {
+			return errSelfApprovalForbidden
 		}
 		if !nextStatus(o.Status, status) {
 			return errIllegalStatusTransition

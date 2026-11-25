@@ -22,9 +22,9 @@ from typing import Any, Literal
 from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
-# 支持的 RBAC 角色枚举：buyer（普通采购员）、approver（审批主管）、admin（系统管理员）
-RoleType = Literal["buyer", "approver", "admin"]
-_VALID_ROLES = frozenset({"buyer", "approver", "admin"})
+# 支持的 RBAC 角色枚举：buyer（采购员）、approver（审批主管）、warehouse（仓管员）、admin（管理员）
+RoleType = Literal["buyer", "approver", "warehouse", "admin"]
+_VALID_ROLES = frozenset({"buyer", "approver", "warehouse", "admin"})
 
 
 class UserIdentity(BaseModel):
@@ -220,29 +220,17 @@ def assert_resume_permission(
     owner_user_id: str | None,
     resume_data: dict[str, Any] | None,
 ) -> None:
-    """校验 HITL 中断恢复请求权限，强制执行职责分离（Separation of Duties）。
+    """校验各自会话独立写前确认（Pre-Write HITL）恢复请求权限。
 
-    权限规则：
+    权限规则（ADR-0002）：
     1. 若会话不存在（``owner_user_id`` 为空），直接返回 404；
-    2. 若 ``resume_data["decisions"]`` 中包含任意 ``type == "approve"`` 审批通过动作，
-       仅 ``approver`` 或 ``admin`` 放行；普通 ``buyer`` 即使恢复自己的订单会话也会被 403 拦截；
-    3. 非批准动作（如 ``reject`` 撤回拒绝、补充订单缺失字段）允许会话所有者本人、``approver`` 或 ``admin`` 执行，
-       其他采购员跨租户恢复一律返回 403。
+    2. 严格保持跨租户会话隔离：非会话持有者本人且非 ``admin`` 一律返回 403；
+    3. 会话合法持有者本人（无论 ``buyer`` / ``approver`` / ``warehouse`` / ``admin``）
+       均可对本人会话中的写前确认卡片执行 ``approve`` / ``edit`` / ``reject`` 及字段补全。
     """
+    del resume_data
     if not owner_user_id:
         raise HTTPException(status_code=404, detail="会话不存在")
 
-    decisions = resume_data.get("decisions") if isinstance(resume_data, dict) else None
-    has_approve = isinstance(decisions, list) and any(
-        isinstance(d, dict) and d.get("type") == "approve" for d in decisions
-    )
-    if has_approve:
-        if user.role not in {"approver", "admin"}:
-            raise HTTPException(
-                status_code=403,
-                detail="权限不足：普通采购员不可自行批准订单，需 approver 或 admin 角色",
-            )
-        return
-
-    if owner_user_id != user.user_id and user.role not in {"approver", "admin"}:
+    if owner_user_id != user.user_id and user.role != "admin":
         raise HTTPException(status_code=403, detail="无权恢复其他用户的会话")

@@ -94,10 +94,79 @@ MAX_MODEL_CALLS = get_env_int("MAX_MODEL_CALLS", 50)
 MAX_TOOL_CALLS = get_env_int("MAX_TOOL_CALLS", 30)
 SUMMARIZATION_THRESHOLD = 0.85  # 上下文窗口占用达到 85% 时触发自动摘要
 
-# ============ 中断配置（人工审批门禁） ============
-# 对订单创建/修改这类不可逆业务写操作强制启用 HITL 中断，仅允许审批通过或拒绝，
-# 禁止模型绕过人工确认直接写入 ERP。
+# ============ 权限继承（三权分立角色工具白名单） ============
+# 15 个只读 MCP 查询工具（所有已登录角色均可继承）
+MCP_READONLY_TOOLS: frozenset[str] = frozenset({
+    # 物料 (4)
+    "part_query",
+    "part_search",
+    "part_by_supplier",
+    "part_page",
+    # 库存 (4)
+    "inventory_warning",
+    "inventory_page",
+    "inventory_check",
+    "inventory_get",
+    # 供应商 (3)
+    "supplier_query",
+    "supplier_page",
+    "supplier_get",
+    # 采购订单 (4)
+    "order_page",
+    "order_get",
+    "order_search_details",
+    "order_statistics",
+})
+
+# 8 个写操作 MCP 工具（受角色白名单 + 写前人工确认双重门禁保护）
+MCP_WRITE_TOOLS: frozenset[str] = frozenset({
+    "part_create",
+    "inventory_inbound",
+    "inventory_outbound",
+    "supplier_create",
+    "supplier_update_status",
+    "order_create",
+    "order_update",
+    "order_update_status",
+})
+
+ALL_MCP_TOOLS: frozenset[str] = MCP_READONLY_TOOLS | MCP_WRITE_TOOLS
+
+# 三权分立 + 管理员角色工具白名单：
+# - buyer（采购员）：只读 + 提单/改草稿（物理隔离审批与出入库）
+# - approver（审批主管）：只读 + 提单/改单 + 一级审批（受 SoD 硬校验防自批）
+# - warehouse（仓管员）：只读 + 出入库（管物不批钱）
+# - admin（管理员）：全量 23 个原子工具
+ROLE_MCP_TOOL_ALLOWLIST: dict[str, frozenset[str]] = {
+    "buyer": MCP_READONLY_TOOLS | {"order_create", "order_update"},
+    "approver": MCP_READONLY_TOOLS | {"order_create", "order_update", "order_update_status"},
+    "warehouse": MCP_READONLY_TOOLS | {"inventory_inbound", "inventory_outbound"},
+    "admin": ALL_MCP_TOOLS,
+}
+
+
+def filter_tools_for_role(tools: list, role: str) -> list:
+    """按登录用户 JWT 角色物理裁剪 MCP 工具；未知角色默认降级为仅只读。"""
+    allowed_mcp = ROLE_MCP_TOOL_ALLOWLIST.get(str(role or "").strip(), MCP_READONLY_TOOLS)
+    filtered = []
+    for tool in tools:
+        name = getattr(tool, "name", "")
+        if name in ALL_MCP_TOOLS and name not in allowed_mcp:
+            continue
+        filtered.append(tool)
+    return filtered
+
+
+# ============ 中断配置（各自会话独立写前人工确认） ============
+# 所有 8 个外部 ERP 写工具均强制启用 Pre-Write HITL 中断，
+# 由会话合法持有者本人核对参数后确认（approve / edit / reject），防止大模型幻觉误写入。
 INTERRUPT_ON_TOOLS = {
-    "order_create": {"allowed_decisions": ["approve", "reject"]},
-    "order_update": {"allowed_decisions": ["approve", "reject"]},
+    "order_create": {"allowed_decisions": ["approve", "edit", "reject"]},
+    "order_update": {"allowed_decisions": ["approve", "edit", "reject"]},
+    "order_update_status": {"allowed_decisions": ["approve", "reject"]},
+    "inventory_inbound": {"allowed_decisions": ["approve", "edit", "reject"]},
+    "inventory_outbound": {"allowed_decisions": ["approve", "edit", "reject"]},
+    "part_create": {"allowed_decisions": ["approve", "edit", "reject"]},
+    "supplier_create": {"allowed_decisions": ["approve", "edit", "reject"]},
+    "supplier_update_status": {"allowed_decisions": ["approve", "reject"]},
 }

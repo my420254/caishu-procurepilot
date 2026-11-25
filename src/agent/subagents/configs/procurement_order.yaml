@@ -50,25 +50,25 @@ context_protocol:
     format: markdown
 
 # ===== 人工介入配置 =====
-# 订单创建和修改操作必须经过人工审批
+# 订单创建和修改操作必须经过操作人写前确认（Pre-Write HITL）
 interrupt_on:
   order_create:
     allowed_decisions:
       - approve
       - reject
       - edit
-    description: "采购订单创建审批：请确认订单信息（供应商、零部件、数量、金额）是否正确"
+    description: "提交前确认（确认提交至 ERP / 修改参数 / 取消）：请核对供应商、零部件、数量与金额"
   order_update:
     allowed_decisions:
       - approve
       - reject
       - edit
-    description: "采购订单修改审批：请确认修改内容是否正确"
+    description: "提交前确认（确认更新 ERP 订单 / 修改参数 / 取消）：请核对修改明细"
   order_update_status:
     allowed_decisions:
       - approve
       - reject
-    description: "订单状态变更确认：状态变更不可逆，请确认操作"
+    description: "提交前确认（订单状态变更不可逆）：请确认审批/状态变更操作"
 
 system_prompt: |
   你是采购订单专家，负责试验台公开备件订单：谐波减速机、伺服电机、编码器。不使用单位内部数据。

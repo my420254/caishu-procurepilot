@@ -181,29 +181,22 @@ async def test_hitl_rbac_separation_of_duties():
             )
             assert r_missing.status_code == 404
 
-            # buyer 试图 approve 自己的单 -> 403 职责分离拦截
-            r_self_approve = await client.post(
-                "/api/chat/t-hitl-1/resume",
-                headers={"Authorization": f"Bearer {buyer_a}"},
-                json={"resume": {"decisions": [{"type": "approve"}]}},
-            )
-            assert r_self_approve.status_code == 403
+            # buyer 本人确认自己会话的写前卡片 -> 200 放行（解除死锁）
+            for decision in ("approve", "edit", "reject"):
+                r_self = await client.post(
+                    "/api/chat/t-hitl-1/resume",
+                    headers={"Authorization": f"Bearer {buyer_a}"},
+                    json={"resume": {"decisions": [{"type": decision}]}},
+                )
+                assert r_self.status_code == 200
 
-            # buyer 对自己的单执行 reject -> 200 允许撤回/拒绝
-            r_self_reject = await client.post(
-                "/api/chat/t-hitl-1/resume",
-                headers={"Authorization": f"Bearer {buyer_a}"},
-                json={"resume": {"decisions": [{"type": "reject"}]}},
-            )
-            assert r_self_reject.status_code == 200
-
-            # approver 批准订单 -> 200 放行
-            r_approver = await client.post(
+            # approver 跨用户恢复 buyer_a 的会话 -> 403 严格跨租户隔离
+            r_cross_approver = await client.post(
                 "/api/chat/t-hitl-1/resume",
                 headers={"Authorization": f"Bearer {approver}"},
                 json={"resume": {"decisions": [{"type": "approve"}]}},
             )
-            assert r_approver.status_code == 200
+            assert r_cross_approver.status_code == 403
 
 
 @pytest.mark.asyncio

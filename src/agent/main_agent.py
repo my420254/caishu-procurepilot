@@ -293,9 +293,13 @@ def create_main_agent(
     skill_read_tools = skill_catalog.tools()
     all_tools.extend(skill_read_tools)
 
+    # 按登录用户 JWT 角色执行权限继承与工具白名单物理裁剪
+    from .config import filter_tools_for_role
+    all_tools = filter_tools_for_role(all_tools, user_context.role)
+
     agent_logger.info(
-        f"Tools loaded: {len(mcp_tools)} MCP + {len(custom_tools)} custom + "
-        f"{len(skill_read_tools)} skill readers = {len(all_tools)} total"
+        f"Tools loaded for role={user_context.role}: {len(mcp_tools)} MCP raw -> "
+        f"{len(all_tools)} filtered total"
     )
 
     # ===== 4. 加载子Agent配置 =====

@@ -87,35 +87,41 @@ class AgentLoader:
                 web_logger.error(f"Failed to initialize shared PostgreSQL Agent resources: {e}")
                 raise
 
-    async def initialize(self, user_id: str | None = None, username: str = "用户"):
+    async def initialize(self, user_id: str | None = None, username: str = "用户", role: str = "buyer"):
         """初始化共享 PG 资源，可选地预创建一个用户会话。"""
         await self._ensure_resources()
         if user_id is not None:
-            await self.get_session(user_id, username)
+            await self.get_session(user_id, username, role=role)
 
-    async def get_session(self, user_id: str, username: str = "用户") -> AgentSession:
-        """获取用户独享的 Agent 会话，避免不同用户共享 Sandbox/中间件状态。"""
+    async def get_session(self, user_id: str, username: str = "用户", role: str = "buyer") -> AgentSession:
+        """获取用户独享的 (user_id, role) Agent 会话，避免不同用户或角色共享工具白名单/Sandbox状态。"""
         await self._ensure_resources()
+        session_key = user_id if role == "buyer" else f"{user_id}:{role}"
 
         if self._sessions_lock is None:
             self._sessions_lock = asyncio.Lock()
         async with self._sessions_lock:
-            existing = self._sessions.get(user_id)
+            existing = self._sessions.get(session_key)
             if existing is not None:
-                self._sessions.move_to_end(user_id)
+                self._sessions.move_to_end(session_key)
                 return existing
-            build_lock = self._session_build_locks.setdefault(user_id, asyncio.Lock())
+            build_lock = self._session_build_locks.setdefault(session_key, asyncio.Lock())
 
         async with build_lock:
             async with self._sessions_lock:
-                existing = self._sessions.get(user_id)
+                existing = self._sessions.get(session_key)
                 if existing is not None:
-                    self._sessions.move_to_end(user_id)
+                    self._sessions.move_to_end(session_key)
                     return existing
 
-            agent = await asyncio.to_thread(
-                self._build_agent_for_user, user_id, username
-            )
+            if role == "buyer":
+                agent = await asyncio.to_thread(
+                    self._build_agent_for_user, user_id, username
+                )
+            else:
+                agent = await asyncio.to_thread(
+                    self._build_agent_for_user, user_id, username, role
+                )
             session = AgentSession(
                 user_id=user_id,
                 username=username,
@@ -134,19 +140,19 @@ class AgentLoader:
                     self._sessions.pop(evict_key, None)
                     self.evicted_count += 1
                     web_logger.info(f"Evicted idle agent session via LRU: {evict_key}")
-                self._sessions[user_id] = session
-                self._sessions.move_to_end(user_id)
-                self._session_build_locks.pop(user_id, None)
+                self._sessions[session_key] = session
+                self._sessions.move_to_end(session_key)
+                self._session_build_locks.pop(session_key, None)
                 if user_id == "default_user":
                     self.agent = agent
-            web_logger.info(f"Agent session ready for user: {user_id}")
+            web_logger.info(f"Agent session ready for user: {session_key}")
             return session
 
-    def _build_agent_for_user(self, user_id: str, username: str):
+    def _build_agent_for_user(self, user_id: str, username: str, role: str = "buyer"):
         """在线程池中构建 Agent；其中包含 Docker/PostgreSQL 同步 I/O。"""
         from ..agent.main_agent import create_main_agent
 
-        context = ProcurementContext(user_id=user_id, username=username)
+        context = ProcurementContext(user_id=user_id, username=username, role=role)
         return create_main_agent(
             user_context=context,
             checkpointer=self._checkpointer,

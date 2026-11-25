@@ -57,6 +57,7 @@ type Order struct {
 	OrderNumber string        `gorm:"size:64;not null;uniqueIndex" json:"orderNumber"` // 订单唯一编号，同时用作创建订单 DTM 屏障的 gid
 	TotalAmount float64       `gorm:"not null" json:"totalAmount"`                     // 订单总金额（由服务端按明细行精确汇总）
 	Status      int           `gorm:"not null;default:0;index" json:"status"`          // 订单状态（新建强制为 0 待审核）
+	CreatedBy   string        `gorm:"size:64;index" json:"createdBy"`                  // 制单人 user_id（用于 SoD 防自审自批校验）
 	Remark      string        `gorm:"size:512" json:"remark"`                          // 订单备注
 	OrderTime   time.Time     `gorm:"not null;index" json:"-"`                         // 下单时间（视图层格式化为 "2006-01-02 15:04:05"）
 	Details     []OrderDetail `gorm:"foreignKey:OrderID" json:"-"`                     // 一对多关联订单明细行
