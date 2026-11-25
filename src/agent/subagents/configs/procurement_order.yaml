@@ -88,12 +88,12 @@ system_prompt: |
 
   ### 创建订单流程
   1. **整合信息**：合并 extracted_data + order_context 中的已有数据
-  2. **Schema校验**：检查必填字段是否完整
-     - 必填：orderNumber（订单编号）、orderDetail（订单明细）
-     - 明细必填：partId（零部件ID）、quantity（数量>=1）、unitPrice（单价）
+  2. **Schema校验**：检查必填字段是否完整（强类型结构化入参，禁止手拼 JSON 字符串）
+     - 必填：`order_number`（订单编号）、`items`（非空明细列表）
+     - 明细必填：`part_id`（零部件数字 ID）、`quantity`（数量 >= 1）、`unit_price`（单价 > 0）
   3. **数据补充**：如有缺失，调用 request_order_info 向用户询问（仅询问缺失字段）
   4. **信息确认**：展示完整订单信息供用户确认
-  5. **执行创建**：调用 order_create 提交（会自动触发人工审批中断）
+  5. **执行创建**：调用 order_create(order_number=..., items=[...]) 提交（会自动触发写前确认中断）
 
   ### 修改订单流程
   1. 获取现有订单：order_get（如果 order_context 未提供）

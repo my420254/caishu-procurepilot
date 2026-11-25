@@ -1,63 +1,157 @@
 """
 采购订单管理 MCP 工具
-order_create / order_update / order_page / order_get / order_search_details / order_statistics
+order_create / order_update / order_page / order_get / order_search_details / order_statistics / order_update_status
 """
-import json
+from __future__ import annotations
+
+from typing import Optional
+
 from fastmcp import FastMCP
-from ..http_base import erp_client
+from pydantic import BaseModel, Field, ValidationError
+
+from ..http_base import compact_json, erp_client
+
+
+class OrderItemInput(BaseModel):
+    """强类型采购订单明细行模型。"""
+
+    part_id: int = Field(..., gt=0, description="零部件数字 ID（>0）")
+    quantity: int = Field(..., ge=1, description="采购数量（>=1）")
+    unit_price: float = Field(..., gt=0, description="采购单价（>0）")
+    remark: Optional[str] = Field(default=None, description="明细行备注")
+
+
+def _build_order_payload(
+    *,
+    order_number: str | None,
+    items: list[OrderItemInput | dict],
+    total_amount: float | None = None,
+    status: int | None = None,
+    remark: str | None = None,
+    created_by: str | None = None,
+    require_order_number: bool = True,
+) -> tuple[dict | None, dict | None]:
+    """校验结构化订单入参并映射为标准 ERP RESTful JSON。"""
+    num = str(order_number or "").strip()
+    if require_order_number and not num:
+        return None, {"code": 400, "message": "order_number 不能为空", "data": None}
+    if not items:
+        return None, {"code": 400, "message": "items 订单明细不能为空", "data": None}
+
+    validated: list[OrderItemInput] = []
+    for raw in items:
+        try:
+            validated.append(
+                raw if isinstance(raw, OrderItemInput) else OrderItemInput.model_validate(raw)
+            )
+        except ValidationError as exc:
+            return None, {"code": 400, "message": f"订单明细参数校验失败: {exc}", "data": None}
+
+    computed_total = round(sum(i.quantity * i.unit_price for i in validated), 2)
+    final_total = round(float(total_amount), 2) if total_amount is not None else computed_total
+
+    payload: dict = {
+        "totalAmount": final_total,
+        "orderDetail": [
+            {
+                "partId": i.part_id,
+                "quantity": i.quantity,
+                "unitPrice": i.unit_price,
+                **({"remark": i.remark} if i.remark is not None else {}),
+            }
+            for i in validated
+        ],
+    }
+    if num:
+        payload["orderNumber"] = num
+    if status is not None:
+        payload["status"] = status
+    if remark is not None:
+        payload["remark"] = remark
+    if created_by:
+        payload["createdBy"] = str(created_by).strip()
+    return payload, None
 
 
 def register_order_tools(mcp: FastMCP):
     """注册采购订单管理工具到 MCP Server"""
 
     @mcp.tool()
-    async def order_create(order_data: str) -> str:
-        """创建采购订单。
+    async def order_create(
+        order_number: str,
+        items: list[OrderItemInput],
+        total_amount: float | None = None,
+        status: int = 0,
+        remark: str | None = None,
+        request_id: str | None = None,
+        created_by: str | None = None,
+    ) -> str:
+        """创建采购订单（强类型结构化入参，自动汇总金额并透传幂等键）。
 
         Args:
-            order_data: 订单数据JSON字符串，格式：
-                {
-                    "orderNumber": "PO20260101001",  // 必填，订单编号
-                    "totalAmount": 1000.0,           // 总金额
-                    "status": 0,                     // 状态：0=待审核,1=已审核,2=已发货,3=已收货,4=已完成
-                    "remark": "备注",
-                    "orderDetail": [                 // 订单明细列表
-                        {
-                            "partId": 1,            // 必填，零部件ID
-                            "quantity": 100,        // 必填，数量>=1
-                            "unitPrice": 25.5,      // 必填，单价
-                            "remark": "明细备注"
-                        }
-                    ]
-                }
+            order_number: 订单编号（必填，如 PO20261125001）
+            items: 订单明细列表（非空），每项含 part_id、quantity(>=1)、unit_price(>0)、remark(可选)
+            total_amount: 订单总金额（可选，未传时自动按明细数量*单价汇总）
+            status: 初始状态，默认 0（待审核）
+            remark: 订单备注（可选）
+            request_id: 幂等键（运行时自动注入稳定 tool_call_id，无需手动填写）
+            created_by: 制单人 user_id（运行时自动注入，用于 SoD 防自审自批）
 
         Returns:
-            创建结果JSON，包含订单ID和完整订单信息
+            创建结果紧凑 JSON，包含订单 ID 和完整订单信息
         """
-        try:
-            data = json.loads(order_data) if isinstance(order_data, str) else order_data
-        except json.JSONDecodeError as e:
-            return json.dumps({"code": 400, "message": f"JSON解析失败: {e}", "data": None}, ensure_ascii=False)
-        result = await erp_client.post("/api/orders/create", json_data=data)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        payload, err = _build_order_payload(
+            order_number=order_number,
+            items=items,
+            total_amount=total_amount,
+            status=status,
+            remark=remark,
+            created_by=created_by,
+            require_order_number=True,
+        )
+        if err is not None:
+            return compact_json(err)
+        result = await erp_client.post(
+            "/api/orders/create",
+            json_data=payload,
+            idempotency_key=request_id or order_number,
+            user_id=created_by,
+        )
+        return compact_json(result)
 
     @mcp.tool()
-    async def order_update(id: int, order_data: str) -> str:
-        """更新采购订单。
+    async def order_update(
+        id: int,
+        items: list[OrderItemInput],
+        order_number: str | None = None,
+        total_amount: float | None = None,
+        remark: str | None = None,
+    ) -> str:
+        """更新待审核采购订单（强类型结构化入参）。
 
         Args:
-            id: 订单ID
-            order_data: 更新的订单数据JSON字符串，格式同 order_create
+            id: 订单数字 ID
+            items: 更新后的订单明细列表（非空）
+            order_number: 订单编号（可选）
+            total_amount: 订单总金额（可选，未传时自动汇总）
+            remark: 订单备注（可选）
 
         Returns:
-            更新结果JSON
+            更新结果紧凑 JSON
         """
-        try:
-            data = json.loads(order_data) if isinstance(order_data, str) else order_data
-        except json.JSONDecodeError as e:
-            return json.dumps({"code": 400, "message": f"JSON解析失败: {e}", "data": None}, ensure_ascii=False)
-        result = await erp_client.put(f"/api/orders/update/{id}", json_data=data)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        if id <= 0:
+            return compact_json({"code": 400, "message": "id 必须大于 0", "data": None})
+        payload, err = _build_order_payload(
+            order_number=order_number,
+            items=items,
+            total_amount=total_amount,
+            remark=remark,
+            require_order_number=False,
+        )
+        if err is not None:
+            return compact_json(err)
+        result = await erp_client.put(f"/api/orders/update/{id}", json_data=payload)
+        return compact_json(result)
 
     @mcp.tool()
     async def order_page(
@@ -79,7 +173,7 @@ def register_order_tools(mcp: FastMCP):
             end_date: 结束日期（可选），格式 yyyy-MM-dd
 
         Returns:
-            分页订单数据JSON
+            分页订单数据紧凑 JSON
         """
         params = {
             "current": current,
@@ -90,20 +184,36 @@ def register_order_tools(mcp: FastMCP):
             "endDate": end_date,
         }
         result = await erp_client.get("/api/orders/page", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
-    async def order_get(id: int) -> str:
-        """获取单个采购订单的详细信息（含订单明细）。
+    async def order_get(id: int | None = None, order_number: str | None = None) -> str:
+        """获取单个采购订单的详细信息（含订单明细，支持按数字 ID 或业务订单号 order_number 查询）。
 
         Args:
-            id: 订单ID
+            id: 订单数字 ID（与 order_number 二选一）
+            order_number: 订单编号（如 PO20260101001，与 id 二选一）
 
         Returns:
-            订单详细信息JSON，包含 orderNumber, totalAmount, status, orderTime, orderDetail[]
+            订单详细信息紧凑 JSON，包含 orderNumber, totalAmount, status, orderTime, orderDetail[]
         """
-        result = await erp_client.get(f"/api/orders/get/{id}")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        if id is not None:
+            result = await erp_client.get(f"/api/orders/get/{id}")
+            return compact_json(result)
+        num = str(order_number or "").strip()
+        if not num:
+            return compact_json({"code": 400, "message": "id 或 order_number 至少提供一个", "data": None})
+        page_res = await erp_client.get(
+            "/api/orders/page",
+            params={"current": 1, "size": 50, "orderNumber": num},
+        )
+        if page_res.get("code") != 200:
+            return compact_json(page_res)
+        records = (page_res.get("data") or {}).get("records") or []
+        matched = next((r for r in records if str(r.get("orderNumber") or "").strip() == num), None)
+        if matched is None:
+            return compact_json({"code": 404, "message": f"order_number {num!r} not found", "data": None})
+        return compact_json({"code": 200, "message": "success", "data": matched})
 
     @mcp.tool()
     async def order_search_details(
@@ -119,7 +229,7 @@ def register_order_tools(mcp: FastMCP):
             end_date: 结束时间（可选），支持 yyyy-MM-dd 或 yyyy-MM-dd HH:mm:ss
 
         Returns:
-            订单明细列表JSON，每条包含零部件信息和供应商信息
+            订单明细列表紧凑 JSON，每条包含零部件信息和供应商信息
         """
         params = {
             "partName": part_name,
@@ -127,7 +237,7 @@ def register_order_tools(mcp: FastMCP):
             "endDate": end_date,
         }
         result = await erp_client.get("/api/orders/search-details", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def order_statistics(
@@ -141,27 +251,34 @@ def register_order_tools(mcp: FastMCP):
             end_date: 结束日期（可选），格式 yyyy-MM-dd
 
         Returns:
-            采购统计JSON，包含订单总数、总金额、各状态数量等
+            采购统计紧凑 JSON，包含订单总数、总金额、各状态数量等
         """
         params = {
             "startDate": start_date,
             "endDate": end_date,
         }
         result = await erp_client.get("/api/orders/statistics", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
-    async def order_update_status(id: int, status: int) -> str:
-        """更新订单状态。
+    async def order_update_status(
+        id: int,
+        status: int,
+        operator_id: str | None = None,
+    ) -> str:
+        """更新订单状态（支持透传审批人 operator_id 执行 SoD 防自审自批校验）。
 
         Args:
             id: 订单ID
             status: 新状态：0=待审核,1=已审核,2=已发货,3=已收货,4=已完成
+            operator_id: 操作人 user_id（运行时自动注入，用于 SoD 防自批校验）
 
         Returns:
-            操作结果JSON
+            操作结果紧凑 JSON
         """
         result = await erp_client.patch(
-            f"/api/orders/update-status/{id}", params={"status": status}
+            f"/api/orders/update-status/{id}",
+            params={"status": status},
+            user_id=operator_id,
         )
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)

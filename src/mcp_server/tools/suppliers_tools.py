@@ -2,9 +2,8 @@
 供应商管理 MCP 工具
 supplier_query / supplier_page / supplier_get
 """
-import json
 from fastmcp import FastMCP
-from ..http_base import erp_client
+from ..http_base import compact_json, erp_client
 
 
 def register_supplier_tools(mcp: FastMCP):
@@ -21,7 +20,7 @@ def register_supplier_tools(mcp: FastMCP):
             匹配的供应商列表JSON
         """
         result = await erp_client.get("/api/suppliers/search", params={"name": name})
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def supplier_page(
@@ -51,7 +50,7 @@ def register_supplier_tools(mcp: FastMCP):
             "creditRating": credit_rating,
         }
         result = await erp_client.get("/api/suppliers/page", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def supplier_get(id: int) -> str:
@@ -64,7 +63,7 @@ def register_supplier_tools(mcp: FastMCP):
             供应商详细信息JSON，包含 supplierCode, name, contactPerson, phone, email, address, creditRating, status
         """
         result = await erp_client.get(f"/api/suppliers/get/{id}")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def supplier_create(
@@ -105,7 +104,7 @@ def register_supplier_tools(mcp: FastMCP):
         # 移除 None 值
         data = {k: v for k, v in data.items() if v is not None}
         result = await erp_client.post("/api/suppliers/create", json_data=data)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def supplier_update_status(id: int, status: int) -> str:
@@ -121,4 +120,4 @@ def register_supplier_tools(mcp: FastMCP):
         result = await erp_client.patch(
             f"/api/suppliers/update-status/{id}", params={"status": status}
         )
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)

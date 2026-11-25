@@ -278,7 +278,7 @@ def create_main_agent(
     from .middlewares.memory_consolidation import MemoryConsolidationMiddleware
     from .middlewares.warm_memory import WarmMemoryMiddleware, WARM_MEMORY_SLOT
     from .middlewares.sandbox_breaker import SandboxCircuitBreakerMiddleware
-    from .middlewares.stock_idempotency import StockIdempotencyMiddleware
+    from .middlewares.stock_idempotency import WriteIdempotencyMiddleware
     # Harness 阶段状态机 + 评审器（真 Harness 架构核心）
     from .harness import HarnessPhaseMiddleware, load_harness_config
     from .middlewares.review_gate import ReviewExecutionGate, SafeRubricMiddleware
@@ -316,8 +316,8 @@ def create_main_agent(
         user_skills_restore_middleware.restore_now()
 
     middlewares = [
-        # 出入库重试复用同一次工具调用的 id，Go 屏障据此跳过第二次扣减。
-        StockIdempotencyMiddleware(),
+        # 写操作重试复用同一次工具调用 id，并透传当前用户身份用于 SoD 校验。
+        WriteIdempotencyMiddleware(),
         # --- 自定义中间件（执行顺序 1→7）---
         SandboxHealthMiddleware(
             sandbox_manager=sandbox_manager_instance,

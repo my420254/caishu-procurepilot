@@ -2,26 +2,38 @@
 产品/零部件管理 MCP 工具
 part_query / part_search / part_by_supplier / part_page
 """
-import json
 from fastmcp import FastMCP
-from ..http_base import erp_client
+from ..http_base import compact_json, erp_client
 
 
 def register_parts_tools(mcp: FastMCP):
     """注册零部件管理工具到 MCP Server"""
 
     @mcp.tool()
-    async def part_query(id: int) -> str:
-        """获取单个零部件的详细信息。
+    async def part_query(id: int | None = None, part_code: str | None = None) -> str:
+        """获取单个零部件的详细信息（支持按数字 ID 或业务编码 part_code 查询）。
 
         Args:
-            id: 零部件ID
+            id: 零部件数字 ID（与 part_code 二选一）
+            part_code: 零部件业务编码（如 PT-001，与 id 二选一）
 
         Returns:
             零部件详细信息JSON，包含 partCode, name, model, specification, unit, purchasePrice, suggestedRetailPrice, stockWarningValue, supplierId, category, description
         """
-        result = await erp_client.get(f"/api/parts/get/{id}")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        if id is not None:
+            result = await erp_client.get(f"/api/parts/get/{id}")
+            return compact_json(result)
+        code = str(part_code or "").strip()
+        if not code:
+            return compact_json({"code": 400, "message": "id 或 part_code 至少提供一个", "data": None})
+        page_res = await erp_client.get("/api/parts/page", params={"current": 1, "size": 100})
+        if page_res.get("code") != 200:
+            return compact_json(page_res)
+        records = (page_res.get("data") or {}).get("records") or []
+        matched = next((r for r in records if str(r.get("partCode") or "").strip() == code), None)
+        if matched is None:
+            return compact_json({"code": 404, "message": f"part_code {code!r} not found", "data": None})
+        return compact_json({"code": 200, "message": "success", "data": matched})
 
     @mcp.tool()
     async def part_search(name: str) -> str:
@@ -34,7 +46,7 @@ def register_parts_tools(mcp: FastMCP):
             匹配的零部件列表JSON
         """
         result = await erp_client.get("/api/parts/search", params={"name": name})
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def part_by_supplier(supplier_id: int) -> str:
@@ -47,7 +59,7 @@ def register_parts_tools(mcp: FastMCP):
             该供应商提供的零部件列表JSON
         """
         result = await erp_client.get(f"/api/parts/supplier/{supplier_id}")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def part_page(
@@ -77,7 +89,7 @@ def register_parts_tools(mcp: FastMCP):
             "supplierId": supplier_id,
         }
         result = await erp_client.get("/api/parts/page", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def part_create(
@@ -126,4 +138,4 @@ def register_parts_tools(mcp: FastMCP):
         }
         data = {k: v for k, v in data.items() if v is not None}
         result = await erp_client.post("/api/parts/create", json_data=data)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)

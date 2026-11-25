@@ -3,11 +3,9 @@
 inventory_warning / inventory_page / inventory_check / inventory_inbound / inventory_outbound
 """
 
-import json
-
 from fastmcp import FastMCP
 
-from ..http_base import erp_client
+from ..http_base import compact_json, erp_client
 
 
 def register_inventory_tools(mcp: FastMCP):
@@ -21,7 +19,7 @@ def register_inventory_tools(mcp: FastMCP):
             库存预警列表JSON，每条包含库存信息和零部件详情（名称、编码、分类等）
         """
         result = await erp_client.get("/api/inventory/warning")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def inventory_page(
@@ -48,7 +46,7 @@ def register_inventory_tools(mcp: FastMCP):
             "warehouseLocation": warehouse_location,
         }
         result = await erp_client.get("/api/inventory/page", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def inventory_check() -> str:
@@ -58,7 +56,7 @@ def register_inventory_tools(mcp: FastMCP):
             库存盘点统计JSON，包含总SKU数、预警数量、总库存价值等
         """
         result = await erp_client.get("/api/inventory/check")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
 
     @mcp.tool()
     async def inventory_inbound(
@@ -84,8 +82,12 @@ def register_inventory_tools(mcp: FastMCP):
             "warehouseLocation": warehouse_location,
             "requestId": request_id or None,
         }
-        result = await erp_client.post("/api/inventory/inbound", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        result = await erp_client.post(
+            "/api/inventory/inbound",
+            params=params,
+            idempotency_key=request_id,
+        )
+        return compact_json(result)
 
     @mcp.tool()
     async def inventory_outbound(
@@ -108,8 +110,12 @@ def register_inventory_tools(mcp: FastMCP):
             "quantity": quantity,
             "requestId": request_id or None,
         }
-        result = await erp_client.post("/api/inventory/outbound", params=params)
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        result = await erp_client.post(
+            "/api/inventory/outbound",
+            params=params,
+            idempotency_key=request_id,
+        )
+        return compact_json(result)
 
     @mcp.tool()
     async def inventory_get(id: int) -> str:
@@ -122,4 +128,4 @@ def register_inventory_tools(mcp: FastMCP):
             库存详情JSON
         """
         result = await erp_client.get(f"/api/inventory/get/{id}")
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return compact_json(result)
