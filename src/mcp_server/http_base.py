@@ -4,12 +4,15 @@ httpx AsyncClient 单例（连接池、超时），封装 GET/POST/PUT/PATCH/DEL
 统一处理连接故障、X-Trace-Id / X-Idempotency-Key / 外部 ERP 鉴权头与紧凑 JSON 序列化。
 """
 import json
+import logging
 import os
 from typing import Any, Optional
 
 import httpx
 
 from .server_config import ERP_BASE_URL, HTTP_MAX_CONNECTIONS, HTTP_TIMEOUT
+
+_logger = logging.getLogger("mcp")
 
 
 def compact_json(result: Any) -> str:
@@ -73,8 +76,8 @@ class ERPHttpClient:
                 for k, v in trace_hdrs.items():
                     if v:
                         headers[k] = str(v)
-        except Exception:
-            pass
+        except Exception as exc:
+            _logger.warning("Trace header extraction skipped: %s", exc)
 
         if idempotency_key and str(idempotency_key).strip():
             headers["X-Idempotency-Key"] = str(idempotency_key).strip()

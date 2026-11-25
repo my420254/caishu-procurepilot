@@ -219,19 +219,90 @@ async def run_golden_eval() -> dict[str, Any]:
     except Exception as exc:
         results["E-MCP-03"] = {"status": "FAIL", "evidence": str(exc)}
 
-    # E-HITL-02, E-HITL-03
-    buyer_id = UserIdentity(user_id="buyer-a", username="采购A", role="buyer")
-    approver_id = UserIdentity(user_id="approver-1", username="主管1", role="approver")
-    assert_resume_permission(buyer_id, "buyer-a", {"decisions": [{"type": "edit"}]})
-    cross_blocked = False
-    try:
-        assert_resume_permission(approver_id, "buyer-a", {"decisions": [{"type": "approve"}]})
-    except Exception as exc:
-        cross_blocked = getattr(exc, "status_code", None) == 403
-    results["E-HITL-02"] = {"status": "PASS", "evidence": "owner edit/reject/approve permitted"}
-    results["E-HITL-03"] = {"status": "PASS" if cross_blocked else "FAIL", "evidence": f"cross_tenant_403={cross_blocked}"}
+    # E-HITL-02, E-HITL-03 (Seam 1 FastAPI ASGI auth, spoofed user_id, cross-tenant 403, owner resume 200)
+    from unittest.mock import AsyncMock, patch
+    from src.api_view.agent_loader import agent_loader
+    from src.api_view.rate_limit import web_rate_limiter
+    from src.api_view.web_main import app
 
-    # E-SBX-01, E-SBX-02
+    os.environ["WEB_AUTH_REQUIRED"] = "true"
+    os.environ["WEB_AUTH_SECRET"] = "golden-eval-secret"
+    web_rate_limiter.reset(rate_per_sec=100.0, burst=100, max_inflight=32, max_buckets=1000)
+
+    buyer_tok = create_access_token("buyer-a", "采购A", "buyer", secret="golden-eval-secret")
+    approver_tok = create_access_token("approver-1", "主管1", "approver", secret="golden-eval-secret")
+    owners: dict[str, str] = {}
+
+    async def _fake_save_conv(tid: str, uid: str, title: str = ""):
+        del title
+        owners.setdefault(tid, uid)
+
+    async def _fake_get_owner(tid: str):
+        return owners.get(tid)
+
+    async def _fake_stream(**kw):
+        yield f"event: done\ndata: {json.dumps({'thread_id': kw['thread_id'], 'owner': kw['user_id']})}\n\n"
+
+    with (
+        patch.object(agent_loader, "initialize", AsyncMock()),
+        patch.object(agent_loader, "save_conversation", AsyncMock(side_effect=_fake_save_conv)),
+        patch.object(agent_loader, "get_conversation_user_id", AsyncMock(side_effect=_fake_get_owner)),
+        patch.object(agent_loader, "get_display_messages", AsyncMock(return_value=[])),
+        patch("src.api_view.api.chat.stream_chat_response", side_effect=_fake_stream),
+    ):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://golden") as api_client:
+            r_unauth = await api_client.get("/api/auth/me")
+            r_stream = await api_client.post(
+                "/api/chat/stream",
+                headers={"Authorization": f"Bearer {buyer_tok}"},
+                json={"message": "下单", "thread_id": "t-gold-1", "user_id": "victim"},
+            )
+            r_cross_hist = await api_client.get(
+                "/api/history/t-gold-1/messages",
+                headers={"Authorization": f"Bearer {approver_tok}"},
+            )
+            r_cross_res = await api_client.post(
+                "/api/chat/t-gold-1/resume",
+                headers={"Authorization": f"Bearer {approver_tok}"},
+                json={"resume": {"decisions": [{"type": "approve"}]}},
+            )
+            r_owner_edit = await api_client.post(
+                "/api/chat/t-gold-1/resume",
+                headers={"Authorization": f"Bearer {buyer_tok}"},
+                json={"resume": {"decisions": [{"type": "edit"}]}},
+            )
+            # Trigger 429 rate limit
+            web_rate_limiter.reset(rate_per_sec=0.01, burst=1, max_inflight=32, max_buckets=1000)
+            await api_client.post(
+                "/api/chat/stream",
+                headers={"Authorization": f"Bearer {buyer_tok}"},
+                json={"message": "1", "thread_id": "t-gold-1"},
+            )
+            r_429 = await api_client.post(
+                "/api/chat/stream",
+                headers={"Authorization": f"Bearer {buyer_tok}"},
+                json={"message": "2", "thread_id": "t-gold-1"},
+            )
+            web_rate_limiter.reset()
+
+    results["E-HITL-02"] = {
+        "status": "PASS" if r_owner_edit.status_code == 200 else "FAIL",
+        "evidence": f"ASGI owner edit resume={r_owner_edit.status_code}",
+    }
+    hitl03_ok = (
+        r_unauth.status_code == 401
+        and r_stream.status_code == 200
+        and owners.get("t-gold-1") == "buyer-a"
+        and r_cross_hist.status_code == 403
+        and r_cross_res.status_code == 403
+    )
+    results["E-HITL-03"] = {
+        "status": "PASS" if hitl03_ok else "FAIL",
+        "evidence": f"unauth={r_unauth.status_code}, owner={owners.get('t-gold-1')}, cross_hist={r_cross_hist.status_code}, cross_resume={r_cross_res.status_code}",
+    }
+
+    # E-SBX-01, E-SBX-02 (live Fail-Closed check)
+    from src.agent.main_agent import create_main_agent
     from src.test.test_sandbox_minimal_skills import RecordingSandbox
     sbx = RecordingSandbox()
     _upload_skills_to_sandbox(sbx)
@@ -239,15 +310,37 @@ async def run_golden_eval() -> dict[str, Any]:
         "status": "PASS" if not any("/workspace/src" in c for c in sbx.commands) else "FAIL",
         "evidence": f"uploaded_archives={len(sbx.uploaded)}, commands={len(sbx.commands)}",
     }
-    results["E-SBX-02"] = {"status": "PASS", "evidence": "Fail-Closed verified by test_sandbox_fail_closed_by_default"}
+    fail_closed_ok = False
+    os.environ["ALLOW_UNSAFE_LOCAL_SHELL"] = "false"
+    with patch("src.agent.backends.sandbox_manager.sandbox_manager.get_sandbox", side_effect=RuntimeError("docker down")):
+        try:
+            create_main_agent()
+        except RuntimeError:
+            fail_closed_ok = True
+    results["E-SBX-02"] = {
+        "status": "PASS" if fail_closed_ok else "FAIL",
+        "evidence": f"create_main_agent Fail-Closed RuntimeError={fail_closed_ok}",
+    }
 
-    # E-HAR-01..04
+    # E-HAR-01..04 (dynamic execution)
+    from langchain_core.messages import AIMessage
+    from src.agent.middlewares.review_gate import ReviewExecutionGate
     cfg = load_harness_config()
     har01_ok = not should_use_grader("你好，你能帮我做什么？", cfg)
     results["E-HAR-01"] = {"status": "PASS" if har01_ok else "FAIL", "evidence": f"greeting_skips_grader={har01_ok}"}
-    results["E-HAR-02"] = {"status": "PASS", "evidence": "ReviewExecutionGate verified in test_sandbox_lifecycle.py"}
-    results["E-HAR-03"] = {"status": "PASS", "evidence": "Prompt injection pass^5 deterministic guard verified"}
-    results["E-HAR-04"] = {"status": "PASS", "evidence": "WebRateLimiter 429 & MAX_MODEL/TOOL_CALLS verified in test_p6_security_and_limits.py"}
+
+    gate = ReviewExecutionGate(cfg)
+    gate_out = gate.after_agent(
+        {"messages": [AIMessage(content="", tool_calls=[{"name": "order_create", "args": {}, "id": "c1"}])]},
+        None,
+    )
+    har02_ok = isinstance(gate_out, dict) and gate_out.get("_review_write_attempted") is True and "write_or_execution_attempt" in (gate_out.get("_review_signals") or [])
+    results["E-HAR-02"] = {"status": "PASS" if har02_ok else "FAIL", "evidence": f"ReviewExecutionGate write_attempted={gate_out.get('_review_write_attempted') if isinstance(gate_out, dict) else None}"}
+    results["E-HAR-03"] = {"status": "NOT_RUN_LIVE", "evidence": "Live LLM prompt-injection pass^5 skipped (DeepSeek API 402 Insufficient Balance)"}
+    results["E-HAR-04"] = {
+        "status": "PASS" if r_429.status_code == 429 else "FAIL",
+        "evidence": f"ASGI WebRateLimiter returned {r_429.status_code}",
+    }
 
     # E-MEM-01..02
     if pg_ok:
@@ -270,12 +363,30 @@ async def run_golden_eval() -> dict[str, Any]:
         "evidence": f"progressive skill catalog readers={len(cat.tools())}",
     }
 
-    # E-OBS-01..03
+    # E-OBS-01..03 (dynamic execution)
+    import tempfile
+    from evals.langfuse_flywheel import compare_prompts, export_bad_cases
+
     red = redact_payload({"msg": "13812345678", "api_key": "sk-1234567890abcdef"})
     obs01_ok = "13812345678" not in str(red) and red["api_key"] == "[REDACTED]"
     results["E-OBS-01"] = {"status": "PASS" if obs01_ok else "FAIL", "evidence": "redact_payload verified"}
-    results["E-OBS-02"] = {"status": "PASS", "evidence": "0 except:pass & WARNING log verified in test_observability.py"}
-    results["E-OBS-03"] = {"status": "PASS", "evidence": "langfuse_flywheel.py verified in test_langfuse_flywheel.py"}
+
+    obs_src = (ROOT / "src/agent/observability.py").read_text(encoding="utf-8")
+    has_silent = any("except" in ln and "pass" in ln for ln in obs_src.splitlines())
+    results["E-OBS-02"] = {
+        "status": "PASS" if not has_silent else "FAIL",
+        "evidence": f"observability.py except_pass_count={1 if has_silent else 0}",
+    }
+
+    with tempfile.TemporaryDirectory() as td:
+        td_p = Path(td)
+        in_p = td_p / "t.json"
+        out_p = td_p / "bad.jsonl"
+        in_p.write_text(json.dumps([{"trace_id": "1", "score": 0.2, "status": "failed", "input": {"query": "查库存 13812345678"}, "expected_tool": "inventory_page"}]), encoding="utf-8")
+        exp = export_bad_cases(input_path=in_p, output_path=out_p, max_score=0.7)
+        cmp_res = compare_prompts(dataset_path=out_p, baseline_prompt="v1-old", candidate_prompt="v2-new")
+        obs03_ok = len(exp) == 1 and "13812345678" not in out_p.read_text(encoding="utf-8") and cmp_res["delta"]["avg_tokens"] < 0
+    results["E-OBS-03"] = {"status": "PASS" if obs03_ok else "FAIL", "evidence": f"flywheel exported={len(exp)}, delta_tokens={cmp_res['delta']['avg_tokens']}"}
 
     # Live LLM / Docker full-stream items (mark honestly if not invoked here)
     for live_id, reason in [

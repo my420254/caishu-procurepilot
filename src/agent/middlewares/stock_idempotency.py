@@ -19,6 +19,7 @@ class StockIdempotencyMiddleware(AgentMiddleware):
     """为入库和出库补上稳定的 request_id（向后兼容旧符号）。"""
 
     _target_tools = STOCK_TOOLS
+    _inject_sod_identity = False
 
     @property
     def name(self) -> str:
@@ -44,12 +45,12 @@ class StockIdempotencyMiddleware(AgentMiddleware):
                         f"{tool_name} request_id {previous!r} replaced by tool call {call_id}"
                     )
 
-        if tool_name == "order_create" and "order_create" in self._target_tools:
+        if self._inject_sod_identity and tool_name == "order_create":
             uid = get_current_user_id()
             if uid:
                 args["created_by"] = uid
                 modified = True
-        elif tool_name == "order_update_status" and "order_create" in self._target_tools:
+        elif self._inject_sod_identity and tool_name == "order_update_status":
             uid = get_current_user_id()
             if uid:
                 args["operator_id"] = uid
@@ -66,6 +67,7 @@ class WriteIdempotencyMiddleware(StockIdempotencyMiddleware):
     """覆盖 order_create / inventory_inbound / inventory_outbound 的写幂等与 SoD 身份透传中间件。"""
 
     _target_tools = WRITE_IDEMPOTENT_TOOLS
+    _inject_sod_identity = True
 
     @property
     def name(self) -> str:

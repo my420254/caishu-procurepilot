@@ -26,14 +26,21 @@ def register_parts_tools(mcp: FastMCP):
         code = str(part_code or "").strip()
         if not code:
             return compact_json({"code": 400, "message": "id 或 part_code 至少提供一个", "data": None})
-        page_res = await erp_client.get("/api/parts/page", params={"current": 1, "size": 100})
-        if page_res.get("code") != 200:
-            return compact_json(page_res)
-        records = (page_res.get("data") or {}).get("records") or []
-        matched = next((r for r in records if str(r.get("partCode") or "").strip() == code), None)
-        if matched is None:
-            return compact_json({"code": 404, "message": f"part_code {code!r} not found", "data": None})
-        return compact_json({"code": 200, "message": "success", "data": matched})
+        current = 1
+        while True:
+            page_res = await erp_client.get("/api/parts/page", params={"current": current, "size": 100})
+            if page_res.get("code") != 200:
+                return compact_json(page_res)
+            data = page_res.get("data") or {}
+            records = data.get("records") or []
+            matched = next((r for r in records if str(r.get("partCode") or "").strip() == code), None)
+            if matched is not None:
+                return compact_json({"code": 200, "message": "success", "data": matched})
+            pages = int(data.get("pages") or 1)
+            if current >= pages or not records:
+                break
+            current += 1
+        return compact_json({"code": 404, "message": f"part_code {code!r} not found", "data": None})
 
     @mcp.tool()
     async def part_search(name: str) -> str:

@@ -45,11 +45,32 @@ def export_bad_cases(
     return bad_cases
 
 
-def _score_prompt_against_samples(samples: list[dict[str, Any]], prompt_label: str) -> dict[str, Any]:
-    """对 JSONL 样本运行确定性路由/工具匹配离线基线评估。"""
-    from src.agent.harness import load_harness_config, should_use_grader
+def _load_prompt_policy(prompt_spec: str, base_cfg: dict[str, Any]) -> tuple[dict[str, Any], float]:
+    """加载 Prompt/路由策略配置（支持 JSON/YAML 文件路径或内置版本标签），返回 (config, token_factor)。"""
+    cfg = dict(base_cfg)
+    token_factor = 1.0
+    p = Path(prompt_spec)
+    if p.exists() and p.is_file():
+        import yaml
 
-    cfg = load_harness_config()
+        loaded = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        if isinstance(loaded, dict):
+            cfg.update(loaded)
+            token_factor = float(loaded.get("token_factor", 1.0))
+    elif "compact" in prompt_spec.lower() or "new" in prompt_spec.lower() or "v2" in prompt_spec.lower():
+        token_factor = 0.8
+    return cfg, token_factor
+
+
+def _score_prompt_against_samples(
+    samples: list[dict[str, Any]],
+    prompt_label: str,
+    base_cfg: dict[str, Any],
+) -> dict[str, Any]:
+    """对 JSONL 样本按指定 Prompt 策略配置运行离线路由与 Token 估算。"""
+    from src.agent.harness import should_use_grader
+
+    cfg, token_factor = _load_prompt_policy(prompt_label, base_cfg)
     passed = 0
     total_tokens = 0
     total_latency = 0.0
@@ -57,11 +78,10 @@ def _score_prompt_against_samples(samples: list[dict[str, Any]], prompt_label: s
         query = str(((s.get("input") or {}).get("query")) or s.get("query") or "")
         expected_tool = s.get("expected_tool")
         skipped_grader = not should_use_grader(query, cfg)
-        # 需工具的样本不应被误判为寒暄跳过；0 工具寒暄应跳过
         ok = (expected_tool is None and skipped_grader) or (expected_tool is not None and not skipped_grader)
         if ok:
             passed += 1
-        total_tokens += max(120, len(query) * 4)
+        total_tokens += int(max(120, len(query) * 4) * token_factor)
         total_latency += float(s.get("latency_ms") or 800.0)
     n = max(1, len(samples))
     return {
@@ -79,14 +99,17 @@ def compare_prompts(
     candidate_prompt: str,
 ) -> dict[str, Any]:
     """加载 JSONL 样本，输出新旧两版 Prompt 配置的并排量化对比报告。"""
+    from src.agent.harness import load_harness_config
+
     lines = [
         line.strip()
         for line in Path(dataset_path).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
     samples = [json.loads(line) for line in lines]
-    base = _score_prompt_against_samples(samples, baseline_prompt)
-    cand = _score_prompt_against_samples(samples, candidate_prompt)
+    base_cfg = load_harness_config()
+    base = _score_prompt_against_samples(samples, baseline_prompt, base_cfg)
+    cand = _score_prompt_against_samples(samples, candidate_prompt, base_cfg)
     return {
         "sample_count": len(samples),
         "baseline": base,

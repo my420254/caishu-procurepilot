@@ -282,7 +282,7 @@ end
 5. **`prompts.py` 中 `MEMORY_USAGE_PROMPT` 的花括号拼接顺序**
    - 详见 [`prompts.py#L93-L108`](file:///home/yang/ERP-AGENT-open-source/src/agent/memory/prompts.py#L93-L108) 与 [`main_agent.py#L387-L394`](file:///home/yang/ERP-AGENT-open-source/src/agent/main_agent.py#L387-L394)：`MAIN_SYSTEM_PROMPT` 需要先做 `.format(...)`，而 `MEMORY_USAGE_PROMPT` 是条件追加片段且可能含示例花括号，必须放在 `.format()` **之后**拼接。
 6. **文档注释与底层存储演进的差异核实**
-   - [`config.py`](file:///home/yang/ERP-AGENT-open-source/src/agent/memory/config.py#L4) 和 [`__init__.py`](file:///home/yang/ERP-AGENT-open-source/src/agent/memory/__init__.py#L9) 的注释仍提及“单机 + MongoDB / pymongo”，这是因为该项目在 P7 阶段完成了存储层收敛（参见 [`ITERATION_LOG_v3.md`](file:///home/yang/ERP-AGENT-open-source/docs/ITERATION_LOG_v3.md#L58-L65)），将底层持久化从 MongoDB 整体迁移至 [`PostgresKVStore`](file:///home/yang/ERP-AGENT-open-source/src/api_view/postgres_store.py)。由于 `MemoryKeeper` 仅依赖 `get/put/search/delete` 接口，内存模块代码本身无需一行改动即可无缝切换。
+   - [`config.py`](file:///home/yang/ERP-AGENT-open-source/src/agent/memory/config.py) 和 [`__init__.py`](file:///home/yang/ERP-AGENT-open-source/src/agent/memory/__init__.py) 仅依赖标准库，底层持久化统一由 [`PostgresKVStore`](file:///home/yang/ERP-AGENT-open-source/src/api_view/postgres_store.py) 承载。由于 `MemoryKeeper` 仅依赖 `get/put/search/delete` 接口，内存模块代码本身无需一行改动即可无缝切换与单测。
 
 ---
 
