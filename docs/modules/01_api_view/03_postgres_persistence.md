@@ -1,6 +1,6 @@
 # 01_api_view：PostgreSQL 统一持久化层与 `PostgresKVStore`
 
-> **文件归属**：[`src/api_view/web_config.py`](file:///home/yang/ERP-AGENT-open-source/src/api_view/web_config.py)、[`src/api_view/postgres_store.py`](file:///home/yang/ERP-AGENT-open-source/src/api_view/postgres_store.py)、[`src/api_view/mongodb_store.py`](file:///home/yang/ERP-AGENT-open-source/src/api_view/mongodb_store.py)（兼容别名）  
+> **文件归属**：[`src/api_view/web_config.py`](file:///home/yang/ERP-AGENT-open-source/src/api_view/web_config.py)、[`src/api_view/postgres_store.py`](file:///home/yang/ERP-AGENT-open-source/src/api_view/postgres_store.py)  
 > **模块定位**：P7 存储收敛核心组件。在单一 **PostgreSQL** 数据库上承担双连接池治理、5 张 Agent 自研业务表自动迁移，以及兼容 LangGraph `BaseStore`（含 `TEXT[]` 数组命名空间前缀隔离与 `JSONB` 属性过滤）的统一持久层。
 
 ---
@@ -83,4 +83,4 @@ sequenceDiagram
 - **常见陷阱**：千万别把同步 `PostgresSaver` 传给 FastAPI 的 `agent.astream(...)`（LangGraph 异步图执行器会直接抛出 `NotImplementedError: PostgresSaver does not support async methods`）。必须配合 `AsyncConnectionPool` 使用 `AsyncPostgresSaver`。
 - **高频面试题**：
   1. `PostgresKVStore` 同时承载同步方法 (`put/get/search`) 和异步方法 (`aput/aget/asearch`) 是怎么适配的？（同步用 `ConnectionPool`，异步方法通过 `asyncio.to_thread(...)` 把同步池调用卸载到工作线程中避免卡死 FastAPI 主事件循环。）
-  2. 为什么需要 `mongodb_store.py` 这个兼容文件？（保持历史入口与部分旧测试调用兼容，内部薄包装导向 `PostgresKVStore`，做到零破坏平滑迁移。）
+  2. 智能体表与 `erp-go` 仿真业务表在同库下如何隔离？（智能体侧使用 `public` Schema，`erp-go` 通过 `ERP_PG_SCHEMA=erp_sim` 绑定独立 `erp_sim` Schema，两套领域表逻辑隔离。）

@@ -5,7 +5,9 @@ package erp
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,6 +15,48 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+var validSchemaRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+
+// OpenWithSchema 确保目标 Schema（默认 erp_sim）存在并将连接池 search_path 绑定到该 Schema，
+// 实现智能体表（public）与仿真 ERP 业务表（erp_sim）在单一 PostgreSQL 实例内的逻辑隔离。
+func OpenWithSchema(dsn, schema string) (*gorm.DB, error) {
+	s := strings.TrimSpace(schema)
+	if s == "" || s == "public" {
+		return Open(dsn)
+	}
+	if !validSchemaRe.MatchString(s) {
+		return nil, errVal("invalid ERP_PG_SCHEMA name")
+	}
+	if err := validatePostgresDSN(dsn); err != nil {
+		return nil, err
+	}
+	adminDB, err := Open(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := adminDB.Exec(fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS "%s"`, s)).Error; err != nil {
+		if sqlAdmin, dbErr := adminDB.DB(); dbErr == nil && sqlAdmin != nil {
+			_ = sqlAdmin.Close()
+		}
+		return nil, err
+	}
+	if sqlAdmin, dbErr := adminDB.DB(); dbErr == nil && sqlAdmin != nil {
+		_ = sqlAdmin.Close()
+	}
+
+	if strings.Contains(dsn, "://") {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return nil, err
+		}
+		q := u.Query()
+		q.Set("search_path", s)
+		u.RawQuery = q.Encode()
+		return Open(u.String())
+	}
+	return Open(dsn + " search_path=" + s)
+}
 
 // validatePostgresDSN 在建连前校验数据源字符串是否合法且明确指向 PostgreSQL 协议，
 // 防止误传 SQLite 文件路径或空字符串导致服务在不兼容方言下悄然降级。

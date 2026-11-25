@@ -36,13 +36,14 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
-	// 2. 读取核心运行配置：PostgreSQL 连接串、HTTP 监听端口以及写接口鉴权令牌（空串表示不启用鉴权）。
+	// 2. 读取核心运行配置：PostgreSQL 连接串、独立 Schema（默认 erp_sim）、HTTP 监听端口以及写接口鉴权令牌。
 	dsn := env("ERP_DSN", "postgresql://postgres:123456@127.0.0.1:15432/erp?sslmode=disable")
+	pgSchema := env("ERP_PG_SCHEMA", "erp_sim")
 	addr := env("ERP_HTTP_ADDR", ":8081")
 	apiToken := os.Getenv("ERP_API_TOKEN")
 
-	// 3. 初始化 PostgreSQL 主库连接池，并确保进程退出时显式关闭底层 *sql.DB 释放连接。
-	db, err := erp.Open(dsn)
+	// 3. 初始化 PostgreSQL 主库连接池（逻辑隔离至 erp_sim Schema），并确保进程退出时关闭底层 *sql.DB。
+	db, err := erp.OpenWithSchema(dsn, pgSchema)
 	if err != nil {
 		logger.Error("erp.db.open_failed", "err", err)
 		os.Exit(1)
