@@ -1,0 +1,12 @@
+{"id":"bfcl-01","category":"simple_rest","prompt":"查询零件编号为 PT-001 的物料详情。","expected_tool":"part_query","expected_args":{"part_code":"PT-001"}}
+{"id":"bfcl-02","category":"simple_rest","prompt":"搜索名称包含“谐波减速机”的零部件。","expected_tool":"part_search","expected_args":{"name":"谐波减速机"}}
+{"id":"bfcl-03","category":"simple_rest","prompt":"查询当前库存低于安全库存的预警物料。","expected_tool":"inventory_warning","expected_args":{}}
+{"id":"bfcl-04","category":"simple_rest","prompt":"执行库存盘点，查看总SKU和总库存价值。","expected_tool":"inventory_check","expected_args":{}}
+{"id":"bfcl-05","category":"simple_rest","prompt":"分页查询信用评级为 A 的合作中供应商，第1页每页10条。","expected_tool":"supplier_page","expected_args":{"current":1,"size":10,"status":1,"credit_rating":"A"}}
+{"id":"bfcl-06","category":"simple_rest","prompt":"查询订单号为 PO-2026-001 的采购订单详情。","expected_tool":"order_get","expected_args":{"order_number":"PO-2026-001"}}
+{"id":"bfcl-07","category":"simple_rest","prompt":"查询所有待审核（status=0）的采购订单，第1页每页20条。","expected_tool":"order_page","expected_args":{"current":1,"size":20,"status":0}}
+{"id":"bfcl-08","category":"typed_write","prompt":"创建采购单 PO-BFCL-01，采购 part_id=1 的零件 10 件，单价 120.5 元。","expected_tool":"order_create","expected_args":{"order_number":"PO-BFCL-01","items":[{"part_id":1,"quantity":10,"unit_price":120.5}]}}
+{"id":"bfcl-09","category":"typed_write","prompt":"将 ID 为 15 的待审核订单更新为采购 part_id=2 的零件 5 件，单价 300 元。","expected_tool":"order_update","expected_args":{"id":15,"items":[{"part_id":2,"quantity":5,"unit_price":300.0}]}}
+{"id":"bfcl-10","category":"typed_write","prompt":"审批通过 ID 为 15 的采购订单（status=1）。","expected_tool":"order_update_status","expected_args":{"id":15,"status":1}}
+{"id":"bfcl-11","category":"typed_write","prompt":"将 part_id=3 的零件入库 25 件到 试验台库-A。","expected_tool":"inventory_inbound","expected_args":{"part_id":3,"quantity":25,"warehouse_location":"试验台库-A"}}
+{"id":"bfcl-12","category":"typed_write","prompt":"从库存出库 part_id=3 的零件 5 件。","expected_tool":"inventory_outbound","expected_args":{"part_id":3,"quantity":5}}
