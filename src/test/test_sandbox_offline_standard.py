@@ -88,3 +88,27 @@ def test_generate_chart_never_runs_pip_install_and_fails_loudly_if_missing():
         res_ok = generate_chart.invoke({"chart_type": "bar", "data": payload, "title": "测试"})
         assert all("pip install" not in cmd for cmd in sb_ok.commands)
         assert "图表已生成" in res_ok
+
+
+def test_create_secure_sandbox_passes_json_seccomp_profile_not_path():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from src.agent.backends.sandbox_setup import SandboxConfig, create_secure_sandbox
+
+    mock_client = MagicMock()
+    mock_client.containers.get.side_effect = __import__("docker").errors.NotFound("none")
+    mock_client.containers.run.return_value = SimpleNamespace(id="abc123456789", status="running")
+
+    with (
+        patch("src.agent.backends.sandbox_setup.docker.from_env", return_value=mock_client),
+        patch("src.agent.backends.sandbox_setup.CustomOpenSandbox", return_value=MagicMock()),
+    ):
+        create_secure_sandbox(SandboxConfig(name="test-seccomp", runtimes=[]))
+
+    _, kwargs = mock_client.containers.run.call_args
+    assert kwargs["network_mode"] == "none"
+    seccomp_opt = next(o for o in kwargs["security_opt"] if o.startswith("seccomp="))
+    payload_str = seccomp_opt.split("=", 1)[1]
+    assert not payload_str.startswith("/"), "Docker SDK requires seccomp JSON, not host path"
+    parsed = json.loads(payload_str)
+    assert "syscalls" in parsed

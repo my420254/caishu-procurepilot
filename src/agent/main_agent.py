@@ -63,7 +63,7 @@ def _upload_skills_to_sandbox(sandbox) -> None:
         raise RuntimeError(f"skills archive upload failed: {errors or 'no response'}")
 
     unpack = sandbox.execute(
-        f"mkdir -p /skills && tar -xzf '{archive_path}' -C /skills && rm -f '{archive_path}'"
+        f"mkdir -p /skills && tar -xzf '{archive_path}' -C /skills --no-same-owner --no-same-permissions && rm -f '{archive_path}'"
     )
     if unpack.exit_code != 0:
         raise RuntimeError(f"skills archive extraction failed: {unpack.output}")

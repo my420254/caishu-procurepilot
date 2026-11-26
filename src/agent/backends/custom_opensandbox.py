@@ -401,7 +401,21 @@ class CustomOpenSandbox(BaseSandbox):
                     tar.addfile(info, io.BytesIO(content))
                 tar_stream.seek(0)
 
-                self._container.put_archive(dir_name, tar_stream.read())
+                try:
+                    self._container.put_archive(dir_name, tar_stream.read())
+                except Exception as put_err:
+                    # --read-only 根文件系统下 Docker put_archive 无法写入 tmpfs 挂载点，
+                    # 改走容器内分段 base64 追加写入到可写 tmpfs（如 /tmp、/workspace、/skills）。
+                    if "read-only" not in str(put_err).lower():
+                        raise
+                    self.execute(f"mkdir -p '{dir_name}' && : > '{path}'")
+                    encoded = base64.b64encode(content).decode("ascii")
+                    chunk_size = 32768
+                    for i in range(0, len(encoded), chunk_size):
+                        chunk = encoded[i : i + chunk_size]
+                        resp = self.execute(f"printf '%s' '{chunk}' | base64 -d >> '{path}'")
+                        if resp.exit_code != 0:
+                            raise RuntimeError(f"tmpfs write failed: {resp.output}")
                 results.append(FileUploadResponse(path=path, error=None))
             except Exception as e:
                 results.append(FileUploadResponse(path=path, error=str(e)))

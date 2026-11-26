@@ -129,10 +129,11 @@ def create_secure_sandbox(config: SandboxConfig | None = None) -> CustomOpenSand
         # 仅添加运行必需的最小 Capability
         host_config_kwargs["cap_add"] = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE"]
 
-    # seccomp 安全策略
+    # seccomp 安全策略（Docker SDK API 需传紧凑 JSON 正文而非宿主机文件路径）
     security_opts = []
     if seccomp_profile:
-        security_opts.append(f"seccomp={seccomp_path}")
+        compact_seccomp = json.dumps(json.loads(seccomp_profile), separators=(",", ":"))
+        security_opts.append(f"seccomp={compact_seccomp}")
     security_opts.append("no-new-privileges:true")
     host_config_kwargs["security_opt"] = security_opts
 
@@ -140,6 +141,7 @@ def create_secure_sandbox(config: SandboxConfig | None = None) -> CustomOpenSand
     environment = {
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1",
+        "MPLCONFIGDIR": "/tmp/matplotlib",
         # 根文件系统保持只读时，第三方依赖安装到工作区而非 /usr/local。
         "PIP_TARGET": "/workspace/python-packages",
         "PYTHONPATH": "/workspace/python-packages",
