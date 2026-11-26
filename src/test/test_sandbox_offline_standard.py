@@ -1,0 +1,90 @@
+"""生产级断网预打包沙箱标准测试：Dockerfile.sandbox、network_mode=none 与零运行时 pip install。"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from deepagents.backends.sandbox import ExecuteResponse
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def test_dockerfile_sandbox_prebakes_packages_and_fonts():
+    dockerfile = ROOT / "Dockerfile.sandbox"
+    assert dockerfile.exists(), "Dockerfile.sandbox must exist"
+    text = dockerfile.read_text(encoding="utf-8")
+    assert "FROM python:3.11-slim" in text
+    assert "matplotlib" in text
+    assert "pandas" in text
+    assert "numpy" in text
+    assert "fonts-wqy-microhei" in text
+
+
+def test_sandbox_defaults_to_prebaked_image_and_offline_network(monkeypatch: pytest.MonkeyPatch):
+    import importlib
+    import src.agent.backends.sandbox_setup as sandbox_setup_mod
+    import src.agent.config as config_mod
+
+    monkeypatch.delenv("SANDBOX_IMAGE", raising=False)
+    monkeypatch.delenv("SANDBOX_NETWORK_MODE", raising=False)
+    with patch("src.agent.env_utils.load_dotenv"):
+        importlib.reload(config_mod)
+        importlib.reload(sandbox_setup_mod)
+        assert config_mod.SANDBOX_IMAGE == "erp-sandbox:latest"
+        assert config_mod.SANDBOX_NETWORK_MODE == "none"
+        cfg = sandbox_setup_mod.SandboxConfig()
+        assert cfg.image == "erp-sandbox:latest"
+        assert cfg.network_mode == "none"
+
+    importlib.reload(config_mod)
+    importlib.reload(sandbox_setup_mod)
+
+
+def test_generate_chart_never_runs_pip_install_and_fails_loudly_if_missing():
+    from src.agent.tools.chart_generator import generate_chart
+
+    class _FakeChartSandbox:
+        def __init__(self, has_pkgs: bool):
+            self.has_pkgs = has_pkgs
+            self.commands: list[str] = []
+            self.files: dict[str, bytes] = {}
+
+        def execute(self, command: str, *, timeout: int | None = None) -> ExecuteResponse:
+            self.commands.append(command)
+            if "import matplotlib" in command:
+                if self.has_pkgs:
+                    return ExecuteResponse(output="", exit_code=0)
+                return ExecuteResponse(output="ModuleNotFoundError: No module named 'matplotlib'", exit_code=1)
+            if "_chart_script_" in command:
+                return ExecuteResponse(output="OK: /workspace/charts/chart.png", exit_code=0)
+            return ExecuteResponse(output="", exit_code=0)
+
+        def write_file(self, path: str, content: str) -> None:
+            self.files[path] = content.encode("utf-8")
+
+        def file_exists(self, path: str) -> bool:
+            return path.endswith(".png")
+
+        def read_file_bytes(self, path: str) -> bytes:
+            return b"\x89PNG\r\n\x1a\nfake-png-bytes"
+
+    payload = json.dumps([{"label": "博世", "value": 100.0}], ensure_ascii=False)
+
+    # 1. Missing packages in offline image -> fail loudly, zero pip install
+    sb_missing = _FakeChartSandbox(has_pkgs=False)
+    with patch("src.agent.tools.chart_generator.get_sandbox", return_value=sb_missing):
+        res = generate_chart.invoke({"chart_type": "bar", "data": payload, "title": "测试"})
+        assert all("pip install" not in cmd for cmd in sb_missing.commands)
+        assert "Dockerfile.sandbox" in res or "缺少" in res
+
+    # 2. Pre-baked packages present -> generates chart with zero pip install
+    sb_ok = _FakeChartSandbox(has_pkgs=True)
+    with patch("src.agent.tools.chart_generator.get_sandbox", return_value=sb_ok):
+        res_ok = generate_chart.invoke({"chart_type": "bar", "data": payload, "title": "测试"})
+        assert all("pip install" not in cmd for cmd in sb_ok.commands)
+        assert "图表已生成" in res_ok

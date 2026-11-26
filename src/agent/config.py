@@ -61,8 +61,9 @@ MCP_SERVER_URL = get_env("MCP_SERVER_URL", "http://localhost:9000")
 MCP_SSE_URL = f"{MCP_SERVER_URL}/sse"
 
 # ============ 沙箱配置 ============
-# 默认使用精简版 Python 3.11 镜像，具体安全加固参数由 backends/sandbox_setup.py 注入
-SANDBOX_IMAGE = get_env("SANDBOX_IMAGE", "python:3.11-slim")
+# 默认使用预打包依赖与中文字体的断网镜像（基于 python:3.11-slim + Dockerfile.sandbox 构建）
+SANDBOX_IMAGE = get_env("SANDBOX_IMAGE", "erp-sandbox:latest")
+SANDBOX_NETWORK_MODE = get_env("SANDBOX_NETWORK_MODE", "none")
 SANDBOX_WORK_DIR = "/workspace"
 SANDBOX_SKILLS_DIR = "/skills"
 SANDBOX_MEMORIES_DIR = "/memories"

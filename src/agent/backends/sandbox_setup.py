@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from .custom_opensandbox import CustomOpenSandbox
 from ..log_utils import sandbox_logger
-from ..config import SANDBOX_WORK_DIR, SANDBOX_IMAGE
+from ..config import SANDBOX_WORK_DIR, SANDBOX_IMAGE, SANDBOX_NETWORK_MODE
 
 # 项目根目录（用于定位本地文件同步到沙箱）
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -41,7 +41,7 @@ class SandboxConfig:
     read_only: bool = True
     memory_limit: str = "512m"
     cpu_limit: float = 1.0
-    network_mode: str = "bridge"          # "none" = 完全隔离, "bridge" = 受限
+    network_mode: str = SANDBOX_NETWORK_MODE  # 默认 "none" 彻底断网；显式测试时可设为 "bridge"
     tmpfs_size: str = "128m"
     drop_all_caps: bool = True
     use_seccomp: bool = True
@@ -247,21 +247,21 @@ def _init_runtimes(sandbox: CustomOpenSandbox, runtimes: list[str]):
 
 
 def _init_python_runtime(sandbox: CustomOpenSandbox):
-    """初始化 Python 运行时（预装常用包）"""
+    """校验 Python 运行时与预打包数据分析包（断网镜像内禁止运行时联网 pip）"""
     resp = sandbox.execute("python3 --version")
     if resp.exit_code == 0:
         sandbox_logger.info(f"Python runtime: {resp.output.strip()}")
     else:
         sandbox_logger.warning("Python not available in sandbox")
 
-    # 安装常用数据分析包
-    resp = sandbox.execute(
-        "mkdir -p /workspace/python-packages && "
-        "python3 -m pip install --no-cache-dir --target /workspace/python-packages "
-        "matplotlib pandas numpy -q 2>&1 | tail -5"
-    )
-    if resp.exit_code == 0:
-        sandbox_logger.info("Python packages installed: matplotlib, pandas, numpy")
+    pkg_resp = sandbox.execute("python3 -c 'import matplotlib, pandas, numpy'")
+    if pkg_resp.exit_code == 0:
+        sandbox_logger.info("Pre-baked Python packages verified: matplotlib, pandas, numpy")
+    else:
+        sandbox_logger.warning(
+            "Pre-baked Python packages missing in sandbox image; "
+            "rebuild with Dockerfile.sandbox"
+        )
 
 
 def _init_go_runtime(sandbox: CustomOpenSandbox):

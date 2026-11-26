@@ -282,8 +282,13 @@ def generate_chart(
         sandbox.write_file(params_path, json.dumps(params, ensure_ascii=False))
         sandbox.write_file(script_path, CHART_SCRIPT)
 
-        # 安装依赖（仅首次，后续复用缓存）
-        sandbox.execute("pip install -q matplotlib numpy 2>/dev/null || true", timeout=60)
+        # 校验预打包镜像中的绘图依赖（禁止运行时在断网沙箱内联网 pip install）
+        pkg_check = sandbox.execute("python3 -c 'import matplotlib, numpy'", timeout=10)
+        if pkg_check.exit_code != 0:
+            return (
+                "错误: 沙箱镜像缺少 matplotlib/numpy，请使用 Dockerfile.sandbox "
+                "构建预打包镜像 (docker build -f Dockerfile.sandbox -t erp-sandbox:latest .)"
+            )
 
         # 在沙箱内执行图表生成
         result = sandbox.execute(f"python {script_path} {params_path}", timeout=30)

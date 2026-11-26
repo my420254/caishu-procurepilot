@@ -1,0 +1,17 @@
+# 生产级断网沙箱镜像：预装数据分析包与中文字体，运行时 network_mode=none 零出网
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    fonts-wqy-microhei \
+    fontconfig \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    matplotlib \
+    pandas \
+    numpy \
+    beautifulsoup4 \
+    httpx
+
+WORKDIR /workspace
+CMD ["sleep", "infinity"]
