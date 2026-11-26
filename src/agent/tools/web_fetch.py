@@ -10,18 +10,21 @@ Skill 标准结构：
     requirements.txt  # 依赖（可选）
     assets/           # 资源文件（可选）
 """
+import ipaddress
 import os
 import re
 import io
+import socket
 import base64
 import zipfile
 import tarfile
 import httpx
 import yaml
 from pathlib import Path, PurePosixPath
+from urllib.parse import urljoin, urlparse
 from langchain_core.tools import tool
 
-from ..config import skills_store_namespace
+from ..config import is_web_tools_enabled, skills_store_namespace
 from ..log_utils import agent_logger
 from ..runtime_context import get_current_store, get_current_user_id
 
@@ -41,6 +44,92 @@ def _strip_html(html: str) -> str:
     return re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
 
 
+def validate_public_http_url(url: str) -> str | None:
+    """校验外部 URL 是否为合法公网 HTTP(S) 地址，拦截内网/回环/保留 IP（防 SSRF）。"""
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme not in {"http", "https"}:
+        return "错误: URL 必须以 http:// 或 https:// 开头"
+    hostname = (parsed.hostname or "").strip().lower()
+    if not hostname:
+        return "安全拦截: URL 缺少有效主机名"
+    if hostname in {"localhost", "localhost.localdomain", "metadata.google.internal"} or hostname.endswith(
+        (".local", ".internal", ".localhost")
+    ):
+        return f"安全拦截: 禁止访问内网或本地主机 ({hostname})"
+
+    def _is_non_public_ip(ip_obj) -> bool:
+        return (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        )
+
+    try:
+        ip_literal = ipaddress.ip_address(hostname)
+    except ValueError:
+        ip_literal = None
+
+    if ip_literal is not None:
+        if _is_non_public_ip(ip_literal):
+            return f"安全拦截: 禁止访问内网、回环或保留 IP ({hostname})"
+        return None
+
+    try:
+        addr_info = socket.getaddrinfo(hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        return f"安全拦截: 无法解析目标主机 ({hostname}): {exc}"
+
+    ips = []
+    for item in addr_info:
+        sockaddr = item[4] if len(item) >= 5 else ()
+        if not sockaddr:
+            continue
+        ip_str = str(sockaddr[0]).split("%", 1)[0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            continue
+        ips.append(ip_obj)
+        if _is_non_public_ip(ip_obj):
+            return f"安全拦截: 目标域名 ({hostname}) 解析到内网或保留地址 ({ip_str})"
+
+    if not ips:
+        return f"安全拦截: 目标域名 ({hostname}) 未解析出有效公网 IP"
+    return None
+
+
+def _safe_http_get(
+    url: str,
+    *,
+    timeout: int,
+    user_agent: str,
+    max_redirects: int = 5,
+) -> httpx.Response:
+    """带逐跳 SSRF 校验的 HTTP GET，防止 3xx 重定向跳转至内网地址。"""
+    current_url = str(url or "").strip()
+    for _ in range(max_redirects + 1):
+        err = validate_public_http_url(current_url)
+        if err:
+            raise ValueError(err)
+        response = httpx.get(
+            current_url,
+            follow_redirects=False,
+            timeout=timeout,
+            headers={"User-Agent": user_agent},
+        )
+        if 300 <= response.status_code < 400:
+            location = response.headers.get("location") or response.headers.get("Location")
+            if not location:
+                return response
+            current_url = urljoin(current_url, location)
+            continue
+        return response
+    raise ValueError(f"安全拦截: 重定向次数超过上限 ({max_redirects})")
+
+
 @tool
 def web_fetch(url: str, max_chars: int = 8000) -> str:
     """获取指定 URL 的网页内容（转为纯文本）。
@@ -57,15 +146,14 @@ def web_fetch(url: str, max_chars: int = 8000) -> str:
     Returns:
         网页文本内容或错误信息
     """
-    if not url.startswith(("http://", "https://")):
-        return "错误: URL 必须以 http:// 或 https:// 开头"
+    if not is_web_tools_enabled():
+        return "公网联网工具已禁用（ENABLE_WEB_TOOLS=false）"
 
     try:
-        response = httpx.get(
+        response = _safe_http_get(
             url,
-            follow_redirects=True,
             timeout=20,
-            headers={"User-Agent": "ERP-Agent/1.0 (Skill Downloader)"},
+            user_agent="ERP-Agent/1.0 (Skill Downloader)",
         )
 
         if response.status_code != 200:
@@ -393,9 +481,12 @@ def install_skill(url: str, skill_name: str = "") -> str:
     Returns:
         安装结果说明（含安装路径和文件列表）
     """
-    # 验证 URL 协议是否合法（只支持 HTTP 和 HTTPS）
-    if not url.startswith(("http://", "https://")):
-        return "错误: URL 必须以 http:// 或 https:// 开头"
+    if not is_web_tools_enabled():
+        return "公网联网工具已禁用（ENABLE_WEB_TOOLS=false）"
+
+    err = validate_public_http_url(url)
+    if err:
+        return err
 
     # 标准化 GitHub URL，将仓库页面转为 ZIP 下载链接
     url = _normalize_github_url(url)
@@ -411,11 +502,10 @@ def install_skill(url: str, skill_name: str = "") -> str:
 
     try:
         # Step 1: 下载文件到内存
-        response = httpx.get(
+        response = _safe_http_get(
             url,
-            follow_redirects=True,  # 自动跟随重定向
-            timeout=30,              # 30秒超时
-            headers={"User-Agent": "ERP-Agent/1.0 (Skill Installer)"},  # 设置 User-Agent
+            timeout=30,
+            user_agent="ERP-Agent/1.0 (Skill Installer)",
         )
         # 检查 HTTP 响应状态码
         if response.status_code != 200:

@@ -151,6 +151,19 @@ PROCUREMENT_ONLY_CUSTOM_TOOLS: frozenset[str] = frozenset({
     "web_fetch",
 })
 
+# 公网联网工具（科研院所等涉密内网可通过 ENABLE_WEB_TOOLS=false 一键禁用）
+WEB_NETWORK_TOOLS: frozenset[str] = frozenset({
+    "web_search",
+    "web_fetch",
+    "install_skill",
+})
+
+
+def is_web_tools_enabled() -> bool:
+    """检查是否允许启用公网联网工具（默认开启，涉密内网可设 ENABLE_WEB_TOOLS=false 关闭）。"""
+    import os
+    return os.getenv("ENABLE_WEB_TOOLS", "true").strip().lower() in {"1", "true", "yes", "on"}
+
 ROLE_CUSTOM_TOOL_DENYLIST: dict[str, frozenset[str]] = {
     "buyer": frozenset(),
     "approver": frozenset(),
@@ -183,12 +196,15 @@ def filter_tools_for_role(tools: list, role: str) -> list:
     role_key = str(role or "").strip()
     allowed_mcp = ROLE_MCP_TOOL_ALLOWLIST.get(role_key, MCP_READONLY_TOOLS)
     denied_custom = ROLE_CUSTOM_TOOL_DENYLIST.get(role_key, PROCUREMENT_ONLY_CUSTOM_TOOLS)
+    web_enabled = is_web_tools_enabled()
     filtered = []
     for tool in tools:
         name = getattr(tool, "name", "")
         if name in ALL_MCP_TOOLS and name not in allowed_mcp:
             continue
         if name in denied_custom:
+            continue
+        if not web_enabled and name in WEB_NETWORK_TOOLS:
             continue
         filtered.append(tool)
     return filtered
