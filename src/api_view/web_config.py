@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import asyncio
+
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 
 from ..agent.env_utils import get_env
@@ -19,6 +21,7 @@ POSTGRES_DSN = get_env("POSTGRES_DSN", get_env("ERP_DSN", DEFAULT_POSTGRES_DSN))
 # 进程级单例连接池，通过 FastAPI lifespan shutdown 统一回收
 _sync_pool: ConnectionPool | None = None
 _async_pool: AsyncConnectionPool | None = None
+_async_pool_loop: asyncio.AbstractEventLoop | None = None
 
 # Agent 运行态所需 PostgreSQL 表与索引（全部使用 IF NOT EXISTS 保证可重复幂等执行）
 _AGENT_DDL_STATEMENTS: tuple[str, ...] = (
@@ -122,7 +125,14 @@ async def get_async_pg_pool() -> AsyncConnectionPool:
     以契合 asyncio 事件循环生命周期；同样开启 ``autocommit=True`` 与
     ``prepare_threshold=0``，满足 LangGraph checkpoint 建表与并发写入要求。
     """
-    global _async_pool
+    global _async_pool, _async_pool_loop
+    current_loop = asyncio.get_running_loop()
+    if _async_pool is not None and (
+        _async_pool_loop is not current_loop or getattr(_async_pool, "closed", False)
+    ):
+        _async_pool = None
+        _async_pool_loop = None
+
     if _async_pool is None:
         pool = AsyncConnectionPool(
             conninfo=get_postgres_dsn(),
@@ -133,6 +143,7 @@ async def get_async_pg_pool() -> AsyncConnectionPool:
         )
         await pool.open()
         _async_pool = pool
+        _async_pool_loop = current_loop
     return _async_pool
 
 
@@ -153,10 +164,13 @@ async def close_pg_pool() -> None:
 
     通常在 FastAPI ``lifespan`` 退出阶段调用，确保连接优雅释放且全局引用复位为 ``None``。
     """
-    global _sync_pool, _async_pool
+    global _sync_pool, _async_pool, _async_pool_loop
     if _async_pool is not None:
-        await _async_pool.close()
+        current_loop = asyncio.get_running_loop()
+        if _async_pool_loop is current_loop:
+            await _async_pool.close()
         _async_pool = None
+        _async_pool_loop = None
     if _sync_pool is not None:
         _sync_pool.close()
         _sync_pool = None
