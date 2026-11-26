@@ -73,11 +73,12 @@ def metadata(header: str, fallback: str) -> dict:
 
 
 class SkillCatalog:
-    def __init__(self, root, store=None, user_id="default_user", sandbox=False):
+    def __init__(self, root, store=None, user_id="default_user", sandbox=False, allowed_builtin_skills=None):
         self.root = Path(root).resolve()
         self.store = store
         self.namespace = ("persisted-skills", user_id)
         self.sandbox = sandbox
+        self.allowed_builtin_skills = set(allowed_builtin_skills) if allowed_builtin_skills is not None else None
 
     def local_path(self, relative, base=None):
         relative = safe_relative(relative)
@@ -130,6 +131,8 @@ class SkillCatalog:
                 if path.name != "SKILL.md":
                     if (path.parent / "SKILL.md").exists() or meta["description"].startswith("未提供"):
                         continue
+                if self.allowed_builtin_skills is not None and meta["name"] not in self.allowed_builtin_skills:
+                    continue
                 result.append({"id": "builtin/"+relative, **meta})
             except (ValueError, OSError, UnicodeError):
                 continue
@@ -172,6 +175,12 @@ class SkillCatalog:
                     header = stream.read(HEADER_LIMIT)
                 if (path.parent / "SKILL.md").exists() or metadata(header, path.stem)["description"].startswith("未提供"):
                     raise ValueError("Not a catalogued skill")
+            if self.allowed_builtin_skills is not None:
+                with path.open(encoding="utf-8") as stream:
+                    header = stream.read(HEADER_LIMIT)
+                meta = metadata(header, path.parent.name if path.name == "SKILL.md" else path.stem)
+                if meta["name"] not in self.allowed_builtin_skills:
+                    raise ValueError("Skill not permitted for current role")
         else:
             if self.store is None or not key.endswith("/SKILL.md"):
                 raise ValueError("Unknown user skill")

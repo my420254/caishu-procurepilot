@@ -242,17 +242,23 @@ def create_main_agent(
         custom_tools.extend([read_memory, remember])
     all_tools = mcp_tools + custom_tools
 
+    # 按登录用户 JWT 角色执行权限继承与工具白名单物理裁剪
+    from .config import allowed_builtin_skills_for_role, filter_tools_for_role
+
     # 提示词三层渐进披露独立于沙箱容器物理文件同步，支持中文路径且不占用多余上下文。
     from .progressive_skills import (
         SkillCatalog, ProgressiveSkillsMiddleware, attach_to_subagents, SLOT,
     )
-    skill_catalog = SkillCatalog(SKILLS_DIR, store=store, user_id=user_context.user_id,
-                                 sandbox=managed_sandbox)
+    skill_catalog = SkillCatalog(
+        SKILLS_DIR,
+        store=store,
+        user_id=user_context.user_id,
+        sandbox=managed_sandbox,
+        allowed_builtin_skills=allowed_builtin_skills_for_role(user_context.role),
+    )
     skill_read_tools = skill_catalog.tools()
     all_tools.extend(skill_read_tools)
 
-    # 按登录用户 JWT 角色执行权限继承与工具白名单物理裁剪
-    from .config import filter_tools_for_role
     all_tools = filter_tools_for_role(all_tools, user_context.role)
 
     agent_logger.info(

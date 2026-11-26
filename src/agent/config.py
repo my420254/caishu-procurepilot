@@ -144,14 +144,51 @@ ROLE_MCP_TOOL_ALLOWLIST: dict[str, frozenset[str]] = {
     "admin": ALL_MCP_TOOLS,
 }
 
+# 采购商务专属的非 MCP 工具（仓管员与未知角色不挂载）
+PROCUREMENT_ONLY_CUSTOM_TOOLS: frozenset[str] = frozenset({
+    "request_order_info",
+    "web_search",
+    "web_fetch",
+})
+
+ROLE_CUSTOM_TOOL_DENYLIST: dict[str, frozenset[str]] = {
+    "buyer": frozenset(),
+    "approver": frozenset(),
+    "warehouse": PROCUREMENT_ONLY_CUSTOM_TOOLS,
+    "admin": frozenset(),
+}
+
+# 仓管员与未知角色仅可见仓储补货与报表/技能管理类内置 Skill（隐藏比价/抓网页报价技能）
+WAREHOUSE_BUILTIN_SKILLS: frozenset[str] = frozenset({
+    "inventory-optimizer",
+    "report-generator",
+    "skill-management",
+})
+
+ROLE_BUILTIN_SKILL_ALLOWLIST: dict[str, frozenset[str] | None] = {
+    "buyer": None,
+    "approver": None,
+    "warehouse": WAREHOUSE_BUILTIN_SKILLS,
+    "admin": None,
+}
+
+
+def allowed_builtin_skills_for_role(role: str) -> frozenset[str] | None:
+    """返回当前角色允许访问的内置 Skill 名称集合；返回 None 表示全量允许。"""
+    return ROLE_BUILTIN_SKILL_ALLOWLIST.get(str(role or "").strip(), WAREHOUSE_BUILTIN_SKILLS)
+
 
 def filter_tools_for_role(tools: list, role: str) -> list:
-    """按登录用户 JWT 角色物理裁剪 MCP 工具；未知角色默认降级为仅只读。"""
-    allowed_mcp = ROLE_MCP_TOOL_ALLOWLIST.get(str(role or "").strip(), MCP_READONLY_TOOLS)
+    """按登录用户 JWT 角色物理裁剪 MCP 工具与非 MCP 自定义工具；未知角色降级为最小只读集合。"""
+    role_key = str(role or "").strip()
+    allowed_mcp = ROLE_MCP_TOOL_ALLOWLIST.get(role_key, MCP_READONLY_TOOLS)
+    denied_custom = ROLE_CUSTOM_TOOL_DENYLIST.get(role_key, PROCUREMENT_ONLY_CUSTOM_TOOLS)
     filtered = []
     for tool in tools:
         name = getattr(tool, "name", "")
         if name in ALL_MCP_TOOLS and name not in allowed_mcp:
+            continue
+        if name in denied_custom:
             continue
         filtered.append(tool)
     return filtered

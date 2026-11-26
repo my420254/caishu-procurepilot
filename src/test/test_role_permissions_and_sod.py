@@ -50,6 +50,7 @@ ALL_23_MCP_NAMES = (
 CUSTOM_TOOL_NAMES = (
     "generate_chart",
     "web_search",
+    "web_fetch",
     "request_order_info",
     "read_memory",
 )
@@ -94,16 +95,21 @@ def test_role_scoped_tool_filtering_separation_of_duties():
     assert warehouse_names == set(MCP_READONLY_TOOLS) | {
         "inventory_inbound",
         "inventory_outbound",
-    } | set(CUSTOM_TOOL_NAMES)
+        "generate_chart",
+        "read_memory",
+    }
     assert "order_create" not in warehouse_names
     assert "order_update_status" not in warehouse_names
+    assert "request_order_info" not in warehouse_names
+    assert "web_search" not in warehouse_names
+    assert "web_fetch" not in warehouse_names
 
     admin_names = {t.name for t in filter_tools_for_role(all_tools, "admin")}
     assert admin_names == set(ALL_23_MCP_NAMES) | set(CUSTOM_TOOL_NAMES)
 
-    # Unknown role falls back strictly to readonly + custom tools
+    # Unknown role falls back strictly to readonly + minimal safe custom tools
     unknown_names = {t.name for t in filter_tools_for_role(all_tools, "guest")}
-    assert unknown_names == set(MCP_READONLY_TOOLS) | set(CUSTOM_TOOL_NAMES)
+    assert unknown_names == set(MCP_READONLY_TOOLS) | {"generate_chart", "read_memory"}
     assert set(ROLE_MCP_TOOL_ALLOWLIST.keys()) == {"buyer", "approver", "warehouse", "admin"}
 
 
@@ -143,3 +149,40 @@ def test_assert_resume_permission_owner_loop_and_cross_tenant_isolation():
 
     # 4. Admin can resume
     assert_resume_permission(admin_1, "buyer-a", {"decisions": [{"type": "approve"}]})
+
+
+def test_role_scoped_builtin_skills_filtering():
+    from src.agent.config import allowed_builtin_skills_for_role
+    from src.agent.progressive_skills import SkillCatalog
+
+    skills_dir = ROOT / "src" / "skills"
+
+    # Warehouse sees only inventory-optimizer, report-generator, and skill-management
+    wh_catalog = SkillCatalog(
+        skills_dir,
+        allowed_builtin_skills=allowed_builtin_skills_for_role("warehouse"),
+    )
+    wh_entries, _ = wh_catalog.entries()
+    wh_names = {e["name"] for e in wh_entries}
+    assert wh_names == {"inventory-optimizer", "report-generator", "skill-management"}
+
+    # Warehouse can read inventory-optimizer, but is blocked from procurement web/price skills
+    content, _ = wh_catalog.read("builtin/procurement/inventory-optimizer/SKILL.md")
+    assert "库存优化" in content
+    for blocked_id in (
+        "builtin/procurement/web-content-fetcher/SKILL.md",
+        "builtin/procurement/web-scraper/SKILL.md",
+        "builtin/procurement/price-comparison/SKILL.md",
+    ):
+        with pytest.raises(ValueError):
+            wh_catalog.read(blocked_id)
+
+    # Buyer, approver, and admin see all 9 builtin skills
+    for role in ("buyer", "approver", "admin"):
+        cat = SkillCatalog(
+            skills_dir,
+            allowed_builtin_skills=allowed_builtin_skills_for_role(role),
+        )
+        entries, _ = cat.entries()
+        assert len(entries) == 9
+        assert "web-content-fetcher" in {e["name"] for e in entries}
