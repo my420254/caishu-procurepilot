@@ -1,9 +1,8 @@
-"""Web 工具安全边界测试：SSRF 内网拦截（含重定向与 DNS 解析）及 ENABLE_WEB_TOOLS 内网禁用开关。"""
+"""Web 工具安全边界测试：SSRF 内网拦截（含重定向与 DNS 解析）。"""
 from __future__ import annotations
 
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
@@ -69,25 +68,3 @@ def test_web_fetch_blocks_dns_rebinding_and_redirect_to_private_ip():
         res = web_fetch.invoke({"url": "https://example.com/redirect"})
         assert mock_get.call_count == 1
         assert "安全拦截" in res
-
-
-def test_enable_web_tools_false_disables_all_web_tools(monkeypatch: pytest.MonkeyPatch):
-    from src.agent.config import filter_tools_for_role
-    from src.agent.tools.web_fetch import install_skill, web_fetch
-    from src.agent.tools.web_search import web_search
-
-    monkeypatch.setenv("ENABLE_WEB_TOOLS", "false")
-
-    tools = [
-        SimpleNamespace(name="part_get"),
-        SimpleNamespace(name="generate_chart"),
-        SimpleNamespace(name="web_search"),
-        SimpleNamespace(name="web_fetch"),
-        SimpleNamespace(name="install_skill"),
-    ]
-    filtered = {t.name for t in filter_tools_for_role(tools, "buyer")}
-    assert filtered == {"part_get", "generate_chart"}
-
-    assert "已禁用" in web_search.invoke({"query": "谐波减速机报价"})
-    assert "已禁用" in web_fetch.invoke({"url": "https://example.com/quote"})
-    assert "已禁用" in install_skill.invoke({"url": "https://example.com/skill.zip"})

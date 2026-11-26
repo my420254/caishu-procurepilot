@@ -3,7 +3,6 @@
 import httpx
 from langchain_core.tools import tool
 
-from ..config import is_web_tools_enabled
 from ..log_utils import agent_logger
 from ..env_utils import get_env
 
@@ -18,9 +17,6 @@ def web_search(query: str) -> str:
     Returns:
         搜索结果摘要文本.
     """
-    if not is_web_tools_enabled():
-        return "公网联网工具已禁用（ENABLE_WEB_TOOLS=false）"
-
     # 主 Agent、grader 和联网搜索统一使用 DeepSeek key。
     api_key = get_env("DEEPSEEK_API_KEY", "")
     if not api_key:

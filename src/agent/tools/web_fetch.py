@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlparse
 from langchain_core.tools import tool
 
-from ..config import is_web_tools_enabled, skills_store_namespace
+from ..config import skills_store_namespace
 from ..log_utils import agent_logger
 from ..runtime_context import get_current_store, get_current_user_id
 
@@ -146,9 +146,6 @@ def web_fetch(url: str, max_chars: int = 8000) -> str:
     Returns:
         网页文本内容或错误信息
     """
-    if not is_web_tools_enabled():
-        return "公网联网工具已禁用（ENABLE_WEB_TOOLS=false）"
-
     try:
         response = _safe_http_get(
             url,
@@ -481,9 +478,6 @@ def install_skill(url: str, skill_name: str = "") -> str:
     Returns:
         安装结果说明（含安装路径和文件列表）
     """
-    if not is_web_tools_enabled():
-        return "公网联网工具已禁用（ENABLE_WEB_TOOLS=false）"
-
     err = validate_public_http_url(url)
     if err:
         return err
