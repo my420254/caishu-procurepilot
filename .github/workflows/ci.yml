@@ -37,6 +37,7 @@ jobs:
         working-directory: erp-go
         env:
           ERP_DSN: postgresql://caishu:ci_pg_password_2026@127.0.0.1:15432/erp?sslmode=disable
+          ERP_TEST_POSTGRES_DSN: postgresql://caishu:ci_pg_password_2026@127.0.0.1:15432/erp?sslmode=disable
           ERP_PG_SCHEMA: erp_sim
           REDIS_ADDR: ""
         run: go test -race ./...
@@ -72,6 +73,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r requirements-observability.txt
+          pip install pytest pytest-asyncio
       - name: Build offline sandbox Docker image
         run: docker build -f Dockerfile.sandbox -t erp-sandbox:latest .
       - name: Start erp-go simulator & FastMCP server
@@ -97,7 +99,7 @@ jobs:
           WEB_AUTH_SECRET: ci_test_signing_secret_key_2026_abcdef
           SANDBOX_WARM_POOL_SIZE: "0"
           DEEPSEEK_API_KEY: dummy-ci-offline-key
-        run: pytest
+        run: python -m pytest
       - name: Validate 38 tools, 9 skills & AgentOps Release Gate
         env:
           POSTGRES_DSN: postgresql://caishu:ci_pg_password_2026@127.0.0.1:15432/erp
