@@ -8,7 +8,7 @@
      `ResumeRequest`、`SSEEvent`、`ConversationRecord`、`DisplayMessage`；
   2. Harness 状态机产物模型：`Phase`（阶段枚举）、`PlanStep`、`Plan`、`ReviewResult`。
 """
-from typing import Optional, List, Literal
+from typing import Any, Optional, List, Literal
 from pydantic import BaseModel, Field
 from datetime import datetime
 from enum import Enum
@@ -45,7 +45,7 @@ class ChatRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     """中断恢复请求模型"""
-    resume: dict = Field(..., description="恢复数据，格式取决于中断类型")
+    resume: Any = Field(..., description="恢复数据，支持决策对象或补全文本")
 
 
 class SSEEvent(BaseModel):

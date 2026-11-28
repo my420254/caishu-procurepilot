@@ -225,6 +225,24 @@ class SkillsSyncMiddleware(AgentMiddleware):
                 folder_hash.update(f"{rel}:{file_hash}".encode())
         return folder_hash.hexdigest()
 
+    def prime_from_local(self) -> None:
+        """在 bootstrap_sandbox 已完成初始灌装后记录本地文件基线，消除首轮重复同步。"""
+        if not self._skills_dir or not self._skills_dir.exists():
+            return
+        current_files: dict[str, str] = {}
+        for file_path in self._skills_dir.rglob("*"):
+            if file_path.is_file() and not self._should_skip(file_path):
+                rel_path = str(file_path.relative_to(self._skills_dir))
+                current_files[rel_path] = self._compute_hash(file_path)
+        self._file_hashes = current_files
+        self._last_synced_files = set(current_files.keys())
+        self._first_sync_done = True
+        if self._sandbox_backend is not None:
+            self._last_sandbox_generation = getattr(self._sandbox_backend, "generation", None)
+        middleware_logger.info(
+            f"SkillsSync primed from local ({len(current_files)} files, skip duplicate first sync)"
+        )
+
     def invalidate(self):
         """手动失效缓存，强制下次完整同步（新 Skill 安装后调用）"""
         self._file_hashes.clear()

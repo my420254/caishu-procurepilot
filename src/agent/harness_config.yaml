@@ -22,7 +22,7 @@ review:
   router_provider: deepseek   # deepseek / jev；REVIEW_ROUTER_PROVIDER 环境变量优先
   jev_min_confidence: 0.0     # 首版不额外调整置信阈值；只能在开发集调优，不在测试集调参
   router_timeout_seconds: 8  # 路由超时保守审查；独立调用最多一次，不自动重试
-  max_iterations: 3          # 单次 rubric 最多评审迭代次数
+  max_iterations: 1          # 单次 rubric 最多评审迭代次数
   model: null                # 使用主 LLM；可覆盖为 provider:model
   min_length: 50             # auto 模式下无触发关键词时，超过此长度视为复杂请求
 

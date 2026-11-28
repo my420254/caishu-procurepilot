@@ -1,43 +1,24 @@
 """
-网页抓取脚本 - 在沙箱内执行
-用法: python scraper.py --url <target_url> [--output /output/scraped.json] [--selector body] [--timeout 30]
+离线结构化 HTML 提取脚本（在 network_mode=none 断网沙箱内运行，仅依赖预装 beautifulsoup4 html.parser）。
+用法: python scraper.py --input /workspace/page.html [--output /workspace/output/scraped.json] [--selector body]
 """
 import argparse
 import json
+import os
 import sys
 from datetime import datetime
 
-try:
-    import requests
-    from bs4 import BeautifulSoup
-except ImportError:
-    print("安装依赖: requests, beautifulsoup4, lxml")
-    import subprocess
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "requests", "beautifulsoup4", "lxml", "-q"])
-    import requests
-    from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup
 
 
-def scrape_page(url: str, selector: str = "body", timeout: int = 30) -> dict:
-    """抓取网页内容并提取结构化数据"""
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-    }
+def scrape_html(html_text: str, selector: str = "body", source_label: str = "") -> dict:
+    """从 HTML 文本中提取标题、选择器正文、二维表格与链接列表。"""
+    soup = BeautifulSoup(html_text, "html.parser")
+    title = soup.title.string.strip() if soup.title and soup.title.string else ""
 
-    response = requests.get(url, headers=headers, timeout=timeout)
-    response.raise_for_status()
-    response.encoding = response.apparent_encoding
-
-    soup = BeautifulSoup(response.text, "lxml")
-
-    # 提取标题
-    title = soup.title.string.strip() if soup.title else ""
-
-    # 提取指定选择器的文本
-    target = soup.select_one(selector)
+    target = soup.select_one(selector) or soup.find("body") or soup
     content = target.get_text(separator="\n", strip=True) if target else ""
 
-    # 提取表格
     tables = []
     for table in soup.find_all("table"):
         rows = []
@@ -48,7 +29,6 @@ def scrape_page(url: str, selector: str = "body", timeout: int = 30) -> dict:
         if rows:
             tables.append(rows)
 
-    # 提取链接
     links = []
     for a in soup.find_all("a", href=True)[:50]:
         text = a.get_text(strip=True)
@@ -56,9 +36,9 @@ def scrape_page(url: str, selector: str = "body", timeout: int = 30) -> dict:
             links.append({"text": text, "href": a["href"]})
 
     return {
-        "url": url,
+        "source": source_label,
         "title": title,
-        "content": content[:10000],  # 限制长度
+        "content": content[:10000],
         "tables": tables[:10],
         "links": links,
         "scraped_at": datetime.now().isoformat(),
@@ -66,30 +46,24 @@ def scrape_page(url: str, selector: str = "body", timeout: int = 30) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="网页抓取工具")
-    parser.add_argument("--url", required=True, help="目标URL")
-    parser.add_argument("--output", default="/output/scraped.json", help="输出路径")
-    parser.add_argument("--selector", default="body", help="CSS选择器")
-    parser.add_argument("--timeout", type=int, default=30, help="超时秒数")
+    parser = argparse.ArgumentParser(description="离线结构化网页解析工具")
+    parser.add_argument("--input", required=True, help="沙箱内 HTML 文件路径")
+    parser.add_argument("--output", default="/workspace/output/scraped.json", help="输出 JSON 路径")
+    parser.add_argument("--selector", default="body", help="CSS 选择器")
     args = parser.parse_args()
 
     try:
-        result = scrape_page(args.url, args.selector, args.timeout)
-
-        # 确保输出目录存在
-        import os
-        os.makedirs(os.path.dirname(args.output), exist_ok=True)
-
+        with open(args.input, "r", encoding="utf-8") as f:
+            html_text = f.read()
+        result = scrape_html(html_text, selector=args.selector, source_label=args.input)
+        out_dir = os.path.dirname(args.output)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
         with open(args.output, "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False, indent=2)
-
-        print(f"✓ 抓取成功: {result['title']}")
-        print(f"  内容长度: {len(result['content'])} 字符")
-        print(f"  表格数量: {len(result['tables'])}")
-        print(f"  输出文件: {args.output}")
-
+        print(f"✓ 提取成功: {args.output} (tables={len(result['tables'])}, links={len(result['links'])})")
     except Exception as e:
-        print(f"✗ 抓取失败: {e}", file=sys.stderr)
+        print(f"✗ 提取失败: {e}", file=sys.stderr)
         sys.exit(1)
 
 

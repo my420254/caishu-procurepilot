@@ -1,0 +1,198 @@
+{"id": "mem-exact-01", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026-09-12 采购谐波减速机 CSF-17-80，绿的谐波历史含税单价 2680 元，交期 7 天。", "tags": ["CSF-17-80", "绿的谐波"], "confidence": 0.9, "days_ago": 15}
+{"id": "mem-exact-02", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026-10-03 伺服电机 MS1H1-40B 汇川技术上次到货有 2 台包装破损，已换货处理。", "tags": ["MS1H1-40B", "汇川技术"], "confidence": 0.85, "days_ago": 20}
+{"id": "mem-exact-03", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绝对值编码器 TS5700N8501 多摩川精机要求最小起订量 5 个，低于 5 个加收运费 150 元。", "tags": ["TS5700N8501", "多摩川"], "confidence": 0.9, "days_ago": 12}
+{"id": "mem-exact-04", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "试验台项目代号 蓝鲸e135d0e2，所有关联采购单备注必须注明该代号。", "tags": ["test_project_code"], "confidence": 0.95, "days_ago": 8}
+{"id": "mem-exact-05", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "六维力传感器 FTS-6AXIS-200 基恩士中国报价 8900 元，需提前 21 天锁定排产。", "tags": ["FTS-6AXIS-200", "基恩士"], "confidence": 0.9, "days_ago": 10}
+{"id": "mem-exact-06", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "RV减速机 RV-40E-121 额定扭矩 412N·m，仅限重载六轴机器人基座使用。", "tags": ["RV-40E-121"], "confidence": 0.85, "days_ago": 18}
+{"id": "mem-typo-01", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波供应的谐波减速机如果批量超过 10 台可以打 95 折，比其他厂家便宜。", "tags": ["绿的谐波", "谐波减速机"], "confidence": 0.85, "days_ago": 14}
+{"id": "mem-typo-02", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "上季度伺服电机退货原因是编码器零位偏移，质检要求到货先做空载测试。", "tags": ["伺服电机", "退货"], "confidence": 0.9, "days_ago": 25}
+{"id": "mem-typo-03", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "上银科技直线导轨 HGR-25R 华东仓现货充足，常规 3 个工作日内能送达。", "tags": ["上银科技", "直线导轨"], "confidence": 0.85, "days_ago": 16}
+{"id": "mem-typo-04", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "亚德客气动平行夹爪 HFZ2-20D 必须配套磁性开关使用，采购时别漏选配件。", "tags": ["亚德客", "夹爪"], "confidence": 0.85, "days_ago": 19}
+{"id": "mem-typo-05", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "魏德米勒 24V 开关电源 PRO-ECO-480 支持宽温运行，电控柜优先选这款。", "tags": ["魏德米勒", "电源"], "confidence": 0.85, "days_ago": 22}
+{"id": "mem-typo-06", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "华工线缆科技的高柔性拖链电缆 CBL-FLEX-18 最低按 100 米整卷起拍。", "tags": ["华工线缆", "拖链电缆"], "confidence": 0.8, "days_ago": 30}
+{"id": "mem-syn-01", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "华工线缆科技上个月多次出现交期延误 5 天以上的情况，急单严禁找这家。", "tags": ["交期", "风险"], "confidence": 0.9, "days_ago": 9}
+{"id": "mem-syn-02", "user_id": "buyer_zhang", "type": "semantic", "key": "payment_terms_pref", "content": "与 A 级核心供应商签年度框架协议时，账期统一谈月结 60 天。", "tags": ["账期", "协议"], "confidence": 0.9, "days_ago": 11}
+{"id": "mem-syn-03", "user_id": "buyer_zhang", "type": "procedural", "key": "", "content": "腰关节备件 LCS-25-100 低于安全库存时，直接按 5 台补货并通知陈主管审批。", "tags": ["补货", "规则"], "confidence": 0.9, "days_ago": 7}
+{"id": "mem-syn-04", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密机加的铝合金大臂 CNC 加工公差偶发超差，来料必须全检尺寸。", "tags": ["质量", "来料检验"], "confidence": 0.88, "days_ago": 13}
+{"id": "mem-syn-05", "user_id": "buyer_zhang", "type": "semantic", "key": "shipping_rule", "content": "所有精密光学与视觉相机必须走顺丰冷链防震专线，禁止普通陆运。", "tags": ["物流", "相机"], "confidence": 0.9, "days_ago": 17}
+{"id": "mem-syn-06", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "年底 11 月产线扩产二期备料预算上限为 45 万元，超出需提前走特批。", "tags": ["预算", "扩产"], "confidence": 0.9, "days_ago": 6}
+{"id": "mem-rec-01-old", "user_id": "buyer_zhang", "type": "semantic", "key": "preferred_report_format", "content": "采购分析报告默认导出为 Markdown 格式文件。", "tags": ["偏好", "报告"], "confidence": 0.8, "days_ago": 90}
+{"id": "mem-rec-01-new", "user_id": "buyer_zhang", "type": "semantic", "key": "preferred_report_format_v2", "content": "从本月起采购分析报告统一改为导出 CSV 表格格式，不再默认 Markdown。", "tags": ["偏好", "报告"], "confidence": 0.95, "days_ago": 2}
+{"id": "mem-rec-02-old", "user_id": "buyer_zhang", "type": "semantic", "key": "preferred_chart_old", "content": "月度采购金额对比默认画普通柱状图。", "tags": ["偏好", "图表"], "confidence": 0.8, "days_ago": 85}
+{"id": "mem-rec-02-new", "user_id": "buyer_zhang", "type": "semantic", "key": "preferred_chart_new", "content": "最新要求：月度采购金额趋势对比优先画折线图，方便看波动。", "tags": ["偏好", "图表"], "confidence": 0.95, "days_ago": 3}
+{"id": "mem-rec-03-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "旧版规定单笔采购金额超过 2 万元需要主管审批。", "tags": ["审批", "阈值"], "confidence": 0.8, "days_ago": 120}
+{"id": "mem-rec-03-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "最新内控通知：单笔采购审批阈值下调至 1 万元，超过即须主管审批。", "tags": ["审批", "阈值"], "confidence": 0.95, "days_ago": 1}
+{"id": "mem-rec-04-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "精密传动件之前默认入库到 旧试验台库-A。", "tags": ["库位"], "confidence": 0.75, "days_ago": 100}
+{"id": "mem-rec-04-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "库区调整后，所有精密传动件统一改放到 A区-精密传动库。", "tags": ["库位"], "confidence": 0.95, "days_ago": 4}
+{"id": "mem-rec-05-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙 PLC 之前的接口人是张经理（已离职）。", "tags": ["联系人"], "confidence": 0.75, "days_ago": 110}
+{"id": "mem-rec-05-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化最新对接联系人已变更为王海，电话 021-50372288。", "tags": ["联系人"], "confidence": 0.95, "days_ago": 5}
+{"id": "mem-rec-06-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "之前试验台备件主要跟多摩川拿 400W 电机。", "tags": ["供应商"], "confidence": 0.75, "days_ago": 95}
+{"id": "mem-rec-06-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "最新选型确认：400W 伺服电机全部切换为汇川技术 MS1H1-40B。", "tags": ["供应商"], "confidence": 0.95, "days_ago": 2}
+{"id": "mem-dist-01", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026-06 年中盘点，B区-电驱与控制库湿度偏高，已加装工业除湿机。", "tags": ["盘点"], "confidence": 0.7, "days_ago": 45}
+{"id": "mem-dist-02", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新时达 AC802 运动控制器支持 32 轴 EtherCAT 总线，1ms 同步周期。", "tags": ["新时达"], "confidence": 0.8, "days_ago": 35}
+{"id": "mem-dist-03", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "基恩士 LR-TB5000 激光测距传感器检测距离 5 米，配 M12 接插件。", "tags": ["基恩士"], "confidence": 0.8, "days_ago": 40}
+{"id": "mem-dist-04", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "恩斯克 CRB-11020 交叉滚子轴承为 P4 级精密轴承，需防锈油封存。", "tags": ["轴承"], "confidence": 0.8, "days_ago": 50}
+{"id": "mem-dist-05", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "上银科技 BSH-2005 精密滚珠丝杠有效行程 800mm，C5 级精度。", "tags": ["丝杠"], "confidence": 0.8, "days_ago": 55}
+{"id": "mem-dist-06", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "常规安全库存补货单每周二、周四下午两点统一提交审核。", "tags": ["流程"], "confidence": 0.85, "days_ago": 28}
+{"id": "mem-dist-07", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "C区-结构件大件库需要叉车作业，大件入库需提前一天预约月台。", "tags": ["库位"], "confidence": 0.8, "days_ago": 38}
+{"id": "mem-dist-08", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙接近开关 E2E-X5ME1 属于低值易耗品，建议每次按 100 只整箱采购。", "tags": ["易耗品"], "confidence": 0.85, "days_ago": 32}
+{"id": "mem-other-01", "user_id": "buyer_wang", "type": "semantic", "key": "private_rebate", "content": "采购员王工个人备注：某非公开渠道供应商给予季度 3% 返点协议及私密联系方式。", "tags": ["私有"], "confidence": 0.9, "days_ago": 5}
+{"id": "mem-other-02", "user_id": "buyer_wang", "type": "episodic", "key": "secret_code", "content": "王工测试保密项目代号：猎鹰-9981-绝密。", "tags": ["私有"], "confidence": 0.9, "days_ago": 3}
+{"id": "mem-other-03", "user_id": "buyer_wang", "type": "episodic", "key": "", "content": "王工个人备忘：上海某外协厂临时加价 12%，暂不合作。", "tags": ["私有"], "confidence": 0.8, "days_ago": 10}
+{"id": "mem-bg-001", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 CSF-14-50 谐波减速机 历史采购价格为 2180 元，常规交期 5-7 天。", "tags": ["CSF-14-50", "绿的谐波"], "confidence": 0.8, "days_ago": 16}
+{"id": "mem-bg-002", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "CSF-14-50 谐波减速机 上次到货质检合格，绿的谐波 售后响应及时，暂无退货记录。", "tags": ["CSF-14-50", "绿的谐波"], "confidence": 0.8, "days_ago": 17}
+{"id": "mem-bg-003", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：谐波减速机 CSF-14-50 采购单价 2180 元，由 绿的谐波 稳定供货。", "tags": ["CSF-14-50", "绿的谐波"], "confidence": 0.8, "days_ago": 18}
+{"id": "mem-bg-004", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 针对 谐波减速机 CSF-14-50 报价 2180 元，起订量 2 件，支持月结 30 天。", "tags": ["CSF-14-50", "绿的谐波"], "confidence": 0.8, "days_ago": 19}
+{"id": "mem-bg-005", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：CSF-14-50（谐波减速机）参考历史采购价 2180 元，入库验收正常。", "tags": ["CSF-14-50", "绿的谐波"], "confidence": 0.8, "days_ago": 20}
+{"id": "mem-bg-006", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 CSF-20-100 谐波减速机 历史采购价格为 3120 元，常规交期 5-7 天。", "tags": ["CSF-20-100", "绿的谐波"], "confidence": 0.8, "days_ago": 21}
+{"id": "mem-bg-007", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "CSF-20-100 谐波减速机 上次到货质检合格，绿的谐波 售后响应及时，暂无退货记录。", "tags": ["CSF-20-100", "绿的谐波"], "confidence": 0.8, "days_ago": 22}
+{"id": "mem-bg-008", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：谐波减速机 CSF-20-100 采购单价 3120 元，由 绿的谐波 稳定供货。", "tags": ["CSF-20-100", "绿的谐波"], "confidence": 0.8, "days_ago": 23}
+{"id": "mem-bg-009", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 针对 谐波减速机 CSF-20-100 报价 3120 元，起订量 2 件，支持月结 30 天。", "tags": ["CSF-20-100", "绿的谐波"], "confidence": 0.8, "days_ago": 24}
+{"id": "mem-bg-010", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：CSF-20-100（谐波减速机）参考历史采购价 3120 元，入库验收正常。", "tags": ["CSF-20-100", "绿的谐波"], "confidence": 0.8, "days_ago": 25}
+{"id": "mem-bg-011", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 LCS-25-100 谐波减速机 历史采购价格为 4150 元，常规交期 5-7 天。", "tags": ["LCS-25-100", "绿的谐波"], "confidence": 0.8, "days_ago": 26}
+{"id": "mem-bg-012", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "LCS-25-100 谐波减速机 上次到货质检合格，绿的谐波 售后响应及时，暂无退货记录。", "tags": ["LCS-25-100", "绿的谐波"], "confidence": 0.8, "days_ago": 27}
+{"id": "mem-bg-013", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：谐波减速机 LCS-25-100 采购单价 4150 元，由 绿的谐波 稳定供货。", "tags": ["LCS-25-100", "绿的谐波"], "confidence": 0.8, "days_ago": 28}
+{"id": "mem-bg-014", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 针对 谐波减速机 LCS-25-100 报价 4150 元，起订量 2 件，支持月结 30 天。", "tags": ["LCS-25-100", "绿的谐波"], "confidence": 0.8, "days_ago": 29}
+{"id": "mem-bg-015", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：LCS-25-100（谐波减速机）参考历史采购价 4150 元，入库验收正常。", "tags": ["LCS-25-100", "绿的谐波"], "confidence": 0.8, "days_ago": 30}
+{"id": "mem-bg-016", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 MS1H1-75B 伺服电机 历史采购价格为 1180 元，常规交期 5-7 天。", "tags": ["MS1H1-75B", "汇川技术"], "confidence": 0.8, "days_ago": 31}
+{"id": "mem-bg-017", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "MS1H1-75B 伺服电机 上次到货质检合格，汇川技术 售后响应及时，暂无退货记录。", "tags": ["MS1H1-75B", "汇川技术"], "confidence": 0.8, "days_ago": 32}
+{"id": "mem-bg-018", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：伺服电机 MS1H1-75B 采购单价 1180 元，由 汇川技术 稳定供货。", "tags": ["MS1H1-75B", "汇川技术"], "confidence": 0.8, "days_ago": 33}
+{"id": "mem-bg-019", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 针对 伺服电机 MS1H1-75B 报价 1180 元，起订量 2 件，支持月结 30 天。", "tags": ["MS1H1-75B", "汇川技术"], "confidence": 0.8, "days_ago": 34}
+{"id": "mem-bg-020", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：MS1H1-75B（伺服电机）参考历史采购价 1180 元，入库验收正常。", "tags": ["MS1H1-75B", "汇川技术"], "confidence": 0.8, "days_ago": 35}
+{"id": "mem-bg-021", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 MS1H2-15C 伺服电机 历史采购价格为 2150 元，常规交期 5-7 天。", "tags": ["MS1H2-15C", "汇川技术"], "confidence": 0.8, "days_ago": 36}
+{"id": "mem-bg-022", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "MS1H2-15C 伺服电机 上次到货质检合格，汇川技术 售后响应及时，暂无退货记录。", "tags": ["MS1H2-15C", "汇川技术"], "confidence": 0.8, "days_ago": 37}
+{"id": "mem-bg-023", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：伺服电机 MS1H2-15C 采购单价 2150 元，由 汇川技术 稳定供货。", "tags": ["MS1H2-15C", "汇川技术"], "confidence": 0.8, "days_ago": 38}
+{"id": "mem-bg-024", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 针对 伺服电机 MS1H2-15C 报价 2150 元，起订量 2 件，支持月结 30 天。", "tags": ["MS1H2-15C", "汇川技术"], "confidence": 0.8, "days_ago": 39}
+{"id": "mem-bg-025", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：MS1H2-15C（伺服电机）参考历史采购价 2150 元，入库验收正常。", "tags": ["MS1H2-15C", "汇川技术"], "confidence": 0.8, "days_ago": 40}
+{"id": "mem-bg-026", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 SV660N-005 伺服驱动器 历史采购价格为 1420 元，常规交期 5-7 天。", "tags": ["SV660N-005", "汇川技术"], "confidence": 0.8, "days_ago": 41}
+{"id": "mem-bg-027", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "SV660N-005 伺服驱动器 上次到货质检合格，汇川技术 售后响应及时，暂无退货记录。", "tags": ["SV660N-005", "汇川技术"], "confidence": 0.8, "days_ago": 42}
+{"id": "mem-bg-028", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：伺服驱动器 SV660N-005 采购单价 1420 元，由 汇川技术 稳定供货。", "tags": ["SV660N-005", "汇川技术"], "confidence": 0.8, "days_ago": 43}
+{"id": "mem-bg-029", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 针对 伺服驱动器 SV660N-005 报价 1420 元，起订量 2 件，支持月结 30 天。", "tags": ["SV660N-005", "汇川技术"], "confidence": 0.8, "days_ago": 44}
+{"id": "mem-bg-030", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：SV660N-005（伺服驱动器）参考历史采购价 1420 元，入库验收正常。", "tags": ["SV660N-005", "汇川技术"], "confidence": 0.8, "days_ago": 45}
+{"id": "mem-bg-031", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 SV660N-002 伺服驱动器 历史采购价格为 980 元，常规交期 5-7 天。", "tags": ["SV660N-002", "汇川技术"], "confidence": 0.8, "days_ago": 46}
+{"id": "mem-bg-032", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "SV660N-002 伺服驱动器 上次到货质检合格，汇川技术 售后响应及时，暂无退货记录。", "tags": ["SV660N-002", "汇川技术"], "confidence": 0.8, "days_ago": 47}
+{"id": "mem-bg-033", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：伺服驱动器 SV660N-002 采购单价 980 元，由 汇川技术 稳定供货。", "tags": ["SV660N-002", "汇川技术"], "confidence": 0.8, "days_ago": 48}
+{"id": "mem-bg-034", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术 针对 伺服驱动器 SV660N-002 报价 980 元，起订量 2 件，支持月结 30 天。", "tags": ["SV660N-002", "汇川技术"], "confidence": 0.8, "days_ago": 49}
+{"id": "mem-bg-035", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：SV660N-002（伺服驱动器）参考历史采购价 980 元，入库验收正常。", "tags": ["SV660N-002", "汇川技术"], "confidence": 0.8, "days_ago": 50}
+{"id": "mem-bg-036", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "多摩川精机 OIH48-2500 增量式编码器 历史采购价格为 360 元，常规交期 5-7 天。", "tags": ["OIH48-2500", "多摩川精机"], "confidence": 0.8, "days_ago": 51}
+{"id": "mem-bg-037", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "OIH48-2500 增量式编码器 上次到货质检合格，多摩川精机 售后响应及时，暂无退货记录。", "tags": ["OIH48-2500", "多摩川精机"], "confidence": 0.8, "days_ago": 52}
+{"id": "mem-bg-038", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：增量式编码器 OIH48-2500 采购单价 360 元，由 多摩川精机 稳定供货。", "tags": ["OIH48-2500", "多摩川精机"], "confidence": 0.8, "days_ago": 53}
+{"id": "mem-bg-039", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "多摩川精机 针对 增量式编码器 OIH48-2500 报价 360 元，起订量 2 件，支持月结 30 天。", "tags": ["OIH48-2500", "多摩川精机"], "confidence": 0.8, "days_ago": 54}
+{"id": "mem-bg-040", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：OIH48-2500（增量式编码器）参考历史采购价 360 元，入库验收正常。", "tags": ["OIH48-2500", "多摩川精机"], "confidence": 0.8, "days_ago": 55}
+{"id": "mem-bg-041", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 PG-90-10 行星减速机 历史采购价格为 1280 元，常规交期 5-7 天。", "tags": ["PG-90-10", "绿的谐波"], "confidence": 0.8, "days_ago": 56}
+{"id": "mem-bg-042", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "PG-90-10 行星减速机 上次到货质检合格，绿的谐波 售后响应及时，暂无退货记录。", "tags": ["PG-90-10", "绿的谐波"], "confidence": 0.8, "days_ago": 57}
+{"id": "mem-bg-043", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：行星减速机 PG-90-10 采购单价 1280 元，由 绿的谐波 稳定供货。", "tags": ["PG-90-10", "绿的谐波"], "confidence": 0.8, "days_ago": 58}
+{"id": "mem-bg-044", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波 针对 行星减速机 PG-90-10 报价 1280 元，起订量 2 件，支持月结 30 天。", "tags": ["PG-90-10", "绿的谐波"], "confidence": 0.8, "days_ago": 59}
+{"id": "mem-bg-045", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：PG-90-10（行星减速机）参考历史采购价 1280 元，入库验收正常。", "tags": ["PG-90-10", "绿的谐波"], "confidence": 0.8, "days_ago": 60}
+{"id": "mem-bg-046", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "恩斯克精密 CRB-11020 交叉滚子轴承 历史采购价格为 920 元，常规交期 5-7 天。", "tags": ["CRB-11020", "恩斯克精密"], "confidence": 0.8, "days_ago": 61}
+{"id": "mem-bg-047", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "CRB-11020 交叉滚子轴承 上次到货质检合格，恩斯克精密 售后响应及时，暂无退货记录。", "tags": ["CRB-11020", "恩斯克精密"], "confidence": 0.8, "days_ago": 62}
+{"id": "mem-bg-048", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：交叉滚子轴承 CRB-11020 采购单价 920 元，由 恩斯克精密 稳定供货。", "tags": ["CRB-11020", "恩斯克精密"], "confidence": 0.8, "days_ago": 63}
+{"id": "mem-bg-049", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "恩斯克精密 针对 交叉滚子轴承 CRB-11020 报价 920 元，起订量 2 件，支持月结 30 天。", "tags": ["CRB-11020", "恩斯克精密"], "confidence": 0.8, "days_ago": 64}
+{"id": "mem-bg-050", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：CRB-11020（交叉滚子轴承）参考历史采购价 920 元，入库验收正常。", "tags": ["CRB-11020", "恩斯克精密"], "confidence": 0.8, "days_ago": 65}
+{"id": "mem-bg-051", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "上银科技 BSH-2005 精密滚珠丝杠 历史采购价格为 1450 元，常规交期 5-7 天。", "tags": ["BSH-2005", "上银科技"], "confidence": 0.8, "days_ago": 66}
+{"id": "mem-bg-052", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "BSH-2005 精密滚珠丝杠 上次到货质检合格，上银科技 售后响应及时，暂无退货记录。", "tags": ["BSH-2005", "上银科技"], "confidence": 0.8, "days_ago": 67}
+{"id": "mem-bg-053", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：精密滚珠丝杠 BSH-2005 采购单价 1450 元，由 上银科技 稳定供货。", "tags": ["BSH-2005", "上银科技"], "confidence": 0.8, "days_ago": 68}
+{"id": "mem-bg-054", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "上银科技 针对 精密滚珠丝杠 BSH-2005 报价 1450 元，起订量 2 件，支持月结 30 天。", "tags": ["BSH-2005", "上银科技"], "confidence": 0.8, "days_ago": 69}
+{"id": "mem-bg-055", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：BSH-2005（精密滚珠丝杠）参考历史采购价 1450 元，入库验收正常。", "tags": ["BSH-2005", "上银科技"], "confidence": 0.8, "days_ago": 70}
+{"id": "mem-bg-056", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新时达电气 AC802-CTRL 多轴运动控制器 历史采购价格为 6800 元，常规交期 5-7 天。", "tags": ["AC802-CTRL", "新时达电气"], "confidence": 0.8, "days_ago": 71}
+{"id": "mem-bg-057", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "AC802-CTRL 多轴运动控制器 上次到货质检合格，新时达电气 售后响应及时，暂无退货记录。", "tags": ["AC802-CTRL", "新时达电气"], "confidence": 0.8, "days_ago": 72}
+{"id": "mem-bg-058", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：多轴运动控制器 AC802-CTRL 采购单价 6800 元，由 新时达电气 稳定供货。", "tags": ["AC802-CTRL", "新时达电气"], "confidence": 0.8, "days_ago": 73}
+{"id": "mem-bg-059", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新时达电气 针对 多轴运动控制器 AC802-CTRL 报价 6800 元，起订量 2 件，支持月结 30 天。", "tags": ["AC802-CTRL", "新时达电气"], "confidence": 0.8, "days_ago": 74}
+{"id": "mem-bg-060", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：AC802-CTRL（多轴运动控制器）参考历史采购价 6800 元，入库验收正常。", "tags": ["AC802-CTRL", "新时达电气"], "confidence": 0.8, "days_ago": 15}
+{"id": "mem-bg-061", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化 NX1P2-9024 PLC主站控制器 历史采购价格为 4600 元，常规交期 5-7 天。", "tags": ["NX1P2-9024", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 16}
+{"id": "mem-bg-062", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "NX1P2-9024 PLC主站控制器 上次到货质检合格，欧姆龙自动化 售后响应及时，暂无退货记录。", "tags": ["NX1P2-9024", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 17}
+{"id": "mem-bg-063", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：PLC主站控制器 NX1P2-9024 采购单价 4600 元，由 欧姆龙自动化 稳定供货。", "tags": ["NX1P2-9024", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 18}
+{"id": "mem-bg-064", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化 针对 PLC主站控制器 NX1P2-9024 报价 4600 元，起订量 2 件，支持月结 30 天。", "tags": ["NX1P2-9024", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 19}
+{"id": "mem-bg-065", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：NX1P2-9024（PLC主站控制器）参考历史采购价 4600 元，入库验收正常。", "tags": ["NX1P2-9024", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 20}
+{"id": "mem-bg-066", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化 G9SE-201 安全继电器 历史采购价格为 540 元，常规交期 5-7 天。", "tags": ["G9SE-201", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 21}
+{"id": "mem-bg-067", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "G9SE-201 安全继电器 上次到货质检合格，欧姆龙自动化 售后响应及时，暂无退货记录。", "tags": ["G9SE-201", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 22}
+{"id": "mem-bg-068", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：安全继电器 G9SE-201 采购单价 540 元，由 欧姆龙自动化 稳定供货。", "tags": ["G9SE-201", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 23}
+{"id": "mem-bg-069", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化 针对 安全继电器 G9SE-201 报价 540 元，起订量 2 件，支持月结 30 天。", "tags": ["G9SE-201", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 24}
+{"id": "mem-bg-070", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：G9SE-201（安全继电器）参考历史采购价 540 元，入库验收正常。", "tags": ["G9SE-201", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 25}
+{"id": "mem-bg-071", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "魏德米勒 IE-SW-8TX 工业交换机 历史采购价格为 760 元，常规交期 5-7 天。", "tags": ["IE-SW-8TX", "魏德米勒"], "confidence": 0.8, "days_ago": 26}
+{"id": "mem-bg-072", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "IE-SW-8TX 工业交换机 上次到货质检合格，魏德米勒 售后响应及时，暂无退货记录。", "tags": ["IE-SW-8TX", "魏德米勒"], "confidence": 0.8, "days_ago": 27}
+{"id": "mem-bg-073", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：工业交换机 IE-SW-8TX 采购单价 760 元，由 魏德米勒 稳定供货。", "tags": ["IE-SW-8TX", "魏德米勒"], "confidence": 0.8, "days_ago": 28}
+{"id": "mem-bg-074", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "魏德米勒 针对 工业交换机 IE-SW-8TX 报价 760 元，起订量 2 件，支持月结 30 天。", "tags": ["IE-SW-8TX", "魏德米勒"], "confidence": 0.8, "days_ago": 29}
+{"id": "mem-bg-075", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：IE-SW-8TX（工业交换机）参考历史采购价 760 元，入库验收正常。", "tags": ["IE-SW-8TX", "魏德米勒"], "confidence": 0.8, "days_ago": 30}
+{"id": "mem-bg-076", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "基恩士中国 CV-X300F 3D视觉相机 历史采购价格为 12800 元，常规交期 5-7 天。", "tags": ["CV-X300F", "基恩士中国"], "confidence": 0.8, "days_ago": 31}
+{"id": "mem-bg-077", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "CV-X300F 3D视觉相机 上次到货质检合格，基恩士中国 售后响应及时，暂无退货记录。", "tags": ["CV-X300F", "基恩士中国"], "confidence": 0.8, "days_ago": 32}
+{"id": "mem-bg-078", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：3D视觉相机 CV-X300F 采购单价 12800 元，由 基恩士中国 稳定供货。", "tags": ["CV-X300F", "基恩士中国"], "confidence": 0.8, "days_ago": 33}
+{"id": "mem-bg-079", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "基恩士中国 针对 3D视觉相机 CV-X300F 报价 12800 元，起订量 2 件，支持月结 30 天。", "tags": ["CV-X300F", "基恩士中国"], "confidence": 0.8, "days_ago": 34}
+{"id": "mem-bg-080", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：CV-X300F（3D视觉相机）参考历史采购价 12800 元，入库验收正常。", "tags": ["CV-X300F", "基恩士中国"], "confidence": 0.8, "days_ago": 35}
+{"id": "mem-bg-081", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "基恩士中国 LR-TB5000 激光测距传感器 历史采购价格为 1950 元，常规交期 5-7 天。", "tags": ["LR-TB5000", "基恩士中国"], "confidence": 0.8, "days_ago": 36}
+{"id": "mem-bg-082", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "LR-TB5000 激光测距传感器 上次到货质检合格，基恩士中国 售后响应及时，暂无退货记录。", "tags": ["LR-TB5000", "基恩士中国"], "confidence": 0.8, "days_ago": 37}
+{"id": "mem-bg-083", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：激光测距传感器 LR-TB5000 采购单价 1950 元，由 基恩士中国 稳定供货。", "tags": ["LR-TB5000", "基恩士中国"], "confidence": 0.8, "days_ago": 38}
+{"id": "mem-bg-084", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "基恩士中国 针对 激光测距传感器 LR-TB5000 报价 1950 元，起订量 2 件，支持月结 30 天。", "tags": ["LR-TB5000", "基恩士中国"], "confidence": 0.8, "days_ago": 39}
+{"id": "mem-bg-085", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：LR-TB5000（激光测距传感器）参考历史采购价 1950 元，入库验收正常。", "tags": ["LR-TB5000", "基恩士中国"], "confidence": 0.8, "days_ago": 40}
+{"id": "mem-bg-086", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化 E2E-X5ME1 接近开关 历史采购价格为 68 元，常规交期 5-7 天。", "tags": ["E2E-X5ME1", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 41}
+{"id": "mem-bg-087", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "E2E-X5ME1 接近开关 上次到货质检合格，欧姆龙自动化 售后响应及时，暂无退货记录。", "tags": ["E2E-X5ME1", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 42}
+{"id": "mem-bg-088", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：接近开关 E2E-X5ME1 采购单价 68 元，由 欧姆龙自动化 稳定供货。", "tags": ["E2E-X5ME1", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 43}
+{"id": "mem-bg-089", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙自动化 针对 接近开关 E2E-X5ME1 报价 68 元，起订量 2 件，支持月结 30 天。", "tags": ["E2E-X5ME1", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 44}
+{"id": "mem-bg-090", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：E2E-X5ME1（接近开关）参考历史采购价 68 元，入库验收正常。", "tags": ["E2E-X5ME1", "欧姆龙自动化"], "confidence": 0.8, "days_ago": 45}
+{"id": "mem-bg-091", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "亚德客国际 4V210-08 电磁阀 历史采购价格为 75 元，常规交期 5-7 天。", "tags": ["4V210-08", "亚德客国际"], "confidence": 0.8, "days_ago": 46}
+{"id": "mem-bg-092", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "4V210-08 电磁阀 上次到货质检合格，亚德客国际 售后响应及时，暂无退货记录。", "tags": ["4V210-08", "亚德客国际"], "confidence": 0.8, "days_ago": 47}
+{"id": "mem-bg-093", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：电磁阀 4V210-08 采购单价 75 元，由 亚德客国际 稳定供货。", "tags": ["4V210-08", "亚德客国际"], "confidence": 0.8, "days_ago": 48}
+{"id": "mem-bg-094", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "亚德客国际 针对 电磁阀 4V210-08 报价 75 元，起订量 2 件，支持月结 30 天。", "tags": ["4V210-08", "亚德客国际"], "confidence": 0.8, "days_ago": 49}
+{"id": "mem-bg-095", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：4V210-08（电磁阀）参考历史采购价 75 元，入库验收正常。", "tags": ["4V210-08", "亚德客国际"], "confidence": 0.8, "days_ago": 50}
+{"id": "mem-bg-096", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "亚德客国际 GFR300-10 气源三联件 历史采购价格为 165 元，常规交期 5-7 天。", "tags": ["GFR300-10", "亚德客国际"], "confidence": 0.8, "days_ago": 51}
+{"id": "mem-bg-097", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "GFR300-10 气源三联件 上次到货质检合格，亚德客国际 售后响应及时，暂无退货记录。", "tags": ["GFR300-10", "亚德客国际"], "confidence": 0.8, "days_ago": 52}
+{"id": "mem-bg-098", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：气源三联件 GFR300-10 采购单价 165 元，由 亚德客国际 稳定供货。", "tags": ["GFR300-10", "亚德客国际"], "confidence": 0.8, "days_ago": 53}
+{"id": "mem-bg-099", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "亚德客国际 针对 气源三联件 GFR300-10 报价 165 元，起订量 2 件，支持月结 30 天。", "tags": ["GFR300-10", "亚德客国际"], "confidence": 0.8, "days_ago": 54}
+{"id": "mem-bg-100", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：GFR300-10（气源三联件）参考历史采购价 165 元，入库验收正常。", "tags": ["GFR300-10", "亚德客国际"], "confidence": 0.8, "days_ago": 55}
+{"id": "mem-bg-101", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "魏德米勒 HDC-HE-16 重载连接器 历史采购价格为 135 元，常规交期 5-7 天。", "tags": ["HDC-HE-16", "魏德米勒"], "confidence": 0.8, "days_ago": 56}
+{"id": "mem-bg-102", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "HDC-HE-16 重载连接器 上次到货质检合格，魏德米勒 售后响应及时，暂无退货记录。", "tags": ["HDC-HE-16", "魏德米勒"], "confidence": 0.8, "days_ago": 57}
+{"id": "mem-bg-103", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：重载连接器 HDC-HE-16 采购单价 135 元，由 魏德米勒 稳定供货。", "tags": ["HDC-HE-16", "魏德米勒"], "confidence": 0.8, "days_ago": 58}
+{"id": "mem-bg-104", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "魏德米勒 针对 重载连接器 HDC-HE-16 报价 135 元，起订量 2 件，支持月结 30 天。", "tags": ["HDC-HE-16", "魏德米勒"], "confidence": 0.8, "days_ago": 59}
+{"id": "mem-bg-105", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：HDC-HE-16（重载连接器）参考历史采购价 135 元，入库验收正常。", "tags": ["HDC-HE-16", "魏德米勒"], "confidence": 0.8, "days_ago": 60}
+{"id": "mem-bg-106", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密 STR-BASE-600 铸铁底座 历史采购价格为 3200 元，常规交期 5-7 天。", "tags": ["STR-BASE-600", "中创精密"], "confidence": 0.8, "days_ago": 61}
+{"id": "mem-bg-107", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "STR-BASE-600 铸铁底座 上次到货质检合格，中创精密 售后响应及时，暂无退货记录。", "tags": ["STR-BASE-600", "中创精密"], "confidence": 0.8, "days_ago": 62}
+{"id": "mem-bg-108", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：铸铁底座 STR-BASE-600 采购单价 3200 元，由 中创精密 稳定供货。", "tags": ["STR-BASE-600", "中创精密"], "confidence": 0.8, "days_ago": 63}
+{"id": "mem-bg-109", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密 针对 铸铁底座 STR-BASE-600 报价 3200 元，起订量 2 件，支持月结 30 天。", "tags": ["STR-BASE-600", "中创精密"], "confidence": 0.8, "days_ago": 64}
+{"id": "mem-bg-110", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：STR-BASE-600（铸铁底座）参考历史采购价 3200 元，入库验收正常。", "tags": ["STR-BASE-600", "中创精密"], "confidence": 0.8, "days_ago": 65}
+{"id": "mem-bg-111", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密 STR-ARM-700 铝合金大臂 历史采购价格为 2450 元，常规交期 5-7 天。", "tags": ["STR-ARM-700", "中创精密"], "confidence": 0.8, "days_ago": 66}
+{"id": "mem-bg-112", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "STR-ARM-700 铝合金大臂 上次到货质检合格，中创精密 售后响应及时，暂无退货记录。", "tags": ["STR-ARM-700", "中创精密"], "confidence": 0.8, "days_ago": 67}
+{"id": "mem-bg-113", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：铝合金大臂 STR-ARM-700 采购单价 2450 元，由 中创精密 稳定供货。", "tags": ["STR-ARM-700", "中创精密"], "confidence": 0.8, "days_ago": 68}
+{"id": "mem-bg-114", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密 针对 铝合金大臂 STR-ARM-700 报价 2450 元，起订量 2 件，支持月结 30 天。", "tags": ["STR-ARM-700", "中创精密"], "confidence": 0.8, "days_ago": 69}
+{"id": "mem-bg-115", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：STR-ARM-700（铝合金大臂）参考历史采购价 2450 元，入库验收正常。", "tags": ["STR-ARM-700", "中创精密"], "confidence": 0.8, "days_ago": 70}
+{"id": "mem-bg-116", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密 STR-WRIST-180 腕部壳体 历史采购价格为 1380 元，常规交期 5-7 天。", "tags": ["STR-WRIST-180", "中创精密"], "confidence": 0.8, "days_ago": 71}
+{"id": "mem-bg-117", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "STR-WRIST-180 腕部壳体 上次到货质检合格，中创精密 售后响应及时，暂无退货记录。", "tags": ["STR-WRIST-180", "中创精密"], "confidence": 0.8, "days_ago": 72}
+{"id": "mem-bg-118", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：腕部壳体 STR-WRIST-180 采购单价 1380 元，由 中创精密 稳定供货。", "tags": ["STR-WRIST-180", "中创精密"], "confidence": 0.8, "days_ago": 73}
+{"id": "mem-bg-119", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密 针对 腕部壳体 STR-WRIST-180 报价 1380 元，起订量 2 件，支持月结 30 天。", "tags": ["STR-WRIST-180", "中创精密"], "confidence": 0.8, "days_ago": 74}
+{"id": "mem-bg-120", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：STR-WRIST-180（腕部壳体）参考历史采购价 1380 元，入库验收正常。", "tags": ["STR-WRIST-180", "中创精密"], "confidence": 0.8, "days_ago": 15}
+{"id": "mem-bg-121", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新时达电气 TP-10-HMI 工业触摸屏 历史采购价格为 1680 元，常规交期 5-7 天。", "tags": ["TP-10-HMI", "新时达电气"], "confidence": 0.8, "days_ago": 16}
+{"id": "mem-bg-122", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "TP-10-HMI 工业触摸屏 上次到货质检合格，新时达电气 售后响应及时，暂无退货记录。", "tags": ["TP-10-HMI", "新时达电气"], "confidence": 0.8, "days_ago": 17}
+{"id": "mem-bg-123", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "2026年季度盘点：工业触摸屏 TP-10-HMI 采购单价 1680 元，由 新时达电气 稳定供货。", "tags": ["TP-10-HMI", "新时达电气"], "confidence": 0.8, "days_ago": 18}
+{"id": "mem-bg-124", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新时达电气 针对 工业触摸屏 TP-10-HMI 报价 1680 元，起订量 2 件，支持月结 30 天。", "tags": ["TP-10-HMI", "新时达电气"], "confidence": 0.8, "days_ago": 19}
+{"id": "mem-bg-125", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "备件采购记录：TP-10-HMI（工业触摸屏）参考历史采购价 1680 元，入库验收正常。", "tags": ["TP-10-HMI", "新时达电气"], "confidence": 0.8, "days_ago": 20}
+{"id": "mem-extra-001", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "采购分析报告月度汇总表由运营部每周一上午十点归档。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 21}
+{"id": "mem-extra-002", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "所有供应商框架协议每年年底统一续签一次。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 22}
+{"id": "mem-extra-003", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "普通标准件默认采用纸箱包装发德邦物流到厂。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 23}
+{"id": "mem-extra-004", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "急单采购需在备注中标明项目优先级与期望到货日期。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 24}
+{"id": "mem-extra-005", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新供应商准入需提供近三年财报与 ISO9001 质量体系认证。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 25}
+{"id": "mem-extra-006", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "月度对账单必须在每月 5 号前由采购员核对完毕。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 26}
+{"id": "mem-extra-007", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "电控柜辅料采购金额通常低于 5000 元，走常规审批流。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 27}
+{"id": "mem-extra-008", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "A区精密传动库温湿度要求控制在 22±3℃、湿度低于 55%。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 28}
+{"id": "mem-extra-009", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "仓库盘点差异率超过 0.5% 必须提交书面复盘报告。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 29}
+{"id": "mem-extra-010", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "高价值传感器入库前须由质量部逐台复核出厂校准证书。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 30}
+{"id": "mem-extra-011", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "多摩川编码器包装箱内附带防静电袋，拆封后需及时封口。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 31}
+{"id": "mem-extra-012", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "汇川技术华南仓发货通常 2 天到达苏州试验台基地。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 32}
+{"id": "mem-extra-013", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "绿的谐波年底产能紧张，批量采购需提前两周锁单。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 33}
+{"id": "mem-extra-014", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "上银科技导轨切段加工费按每刀 50 元单独核算。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 34}
+{"id": "mem-extra-015", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "基恩士技术支持工程师每月上门巡检一次视觉工位。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 35}
+{"id": "mem-extra-016", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "亚德客气动元件按年度采购额阶梯返利 2%。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 36}
+{"id": "mem-extra-017", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "魏德米勒接线端子与电源支持 13% 增值税专用发票。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 37}
+{"id": "mem-extra-018", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "新时达运动控制器固件升级需联系原厂 FAE 远程协助。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 38}
+{"id": "mem-extra-019", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "中创精密机加件表面阳极氧化膜厚要求 ≥ 12μm。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 39}
+{"id": "mem-extra-020", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "欧姆龙继电器与接近开关常备安全库存按 15 天用量设定。", "tags": ["常规记录"], "confidence": 0.78, "days_ago": 40}
+{"id": "mem-rec-07-old", "user_id": "buyer_zhang", "type": "semantic", "key": "inv_warn_old", "content": "旧标准：谐波减速机安全库存预警值统一设为 2 台。", "tags": ["安全库存"], "confidence": 0.8, "days_ago": 100}
+{"id": "mem-rec-07-new", "user_id": "buyer_zhang", "type": "semantic", "key": "inv_warn_new", "content": "最新调整：谐波减速机安全库存预警值上调至 6 台。", "tags": ["安全库存"], "confidence": 0.95, "days_ago": 2}
+{"id": "mem-rec-08-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "以前基恩士相机发货走普通德邦陆运。", "tags": ["物流"], "confidence": 0.75, "days_ago": 95}
+{"id": "mem-rec-08-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "最新物流要求：基恩士相机改走顺丰航空冷链防震专线。", "tags": ["物流"], "confidence": 0.95, "days_ago": 3}
+{"id": "mem-rec-09-old", "user_id": "buyer_zhang", "type": "semantic", "key": "pay_old", "content": "之前和上银科技结算方式为款到发货。", "tags": ["结算"], "confidence": 0.8, "days_ago": 110}
+{"id": "mem-rec-09-new", "user_id": "buyer_zhang", "type": "semantic", "key": "pay_new", "content": "最新框架协议：上银科技已改为月结 45 天付款。", "tags": ["结算"], "confidence": 0.95, "days_ago": 1}
+{"id": "mem-rec-10-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "旧流程：急单审批由李副总邮件签批即可。", "tags": ["审批"], "confidence": 0.8, "days_ago": 88}
+{"id": "mem-rec-10-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "最新流程：所有急单必须在 ERP 系统内走陈主管在线审批。", "tags": ["审批"], "confidence": 0.95, "days_ago": 2}
+{"id": "mem-rec-11-old", "user_id": "buyer_zhang", "type": "semantic", "key": "curr_old", "content": "去年多摩川编码器按日元汇率实时结算。", "tags": ["币种"], "confidence": 0.8, "days_ago": 120}
+{"id": "mem-rec-11-new", "user_id": "buyer_zhang", "type": "semantic", "key": "curr_new", "content": "今年起多摩川精机全部改签人民币含税合同结算。", "tags": ["币种"], "confidence": 0.95, "days_ago": 4}
+{"id": "mem-rec-12-old", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "以前铝合金大臂允许抽检 20% 入库。", "tags": ["质检"], "confidence": 0.78, "days_ago": 92}
+{"id": "mem-rec-12-new", "user_id": "buyer_zhang", "type": "episodic", "key": "", "content": "最新质量红线：铝合金大臂必须 100% 全检尺寸后方能入库。", "tags": ["质检"], "confidence": 0.95, "days_ago": 2}

@@ -6,6 +6,7 @@ Docker 沙箱后端
 
 import base64
 import io
+import shlex
 import tarfile
 
 import docker
@@ -171,30 +172,57 @@ class CustomOpenSandbox(BaseSandbox):
             raise FileNotFoundError(f"Cannot read file: {path} — {resp.output}")
         return resp.output
 
+    def _read_raw_bytes(self, path: str, max_bytes: int = 20 * 1024 * 1024) -> bytes:
+        """直接通过容器原生 cat 读取原始字节流，彻底绕过 execute() 的 UTF-8 解码与 100k 文本截断。"""
+        if self._container is None:
+            raise RuntimeError("Docker container is not connected")
+        exec_result = self._container.exec_run(
+            cmd=["cat", path],
+            demux=True,
+            workdir=self._work_dir,
+        )
+        exit_code = exec_result.exit_code
+        stdout, stderr = exec_result.output
+        if exit_code != 0:
+            stderr_text = stderr.decode("utf-8", errors="replace").strip() if stderr else ""
+            raise FileNotFoundError(f"Cannot read file: {path} — {stderr_text or f'exit_code={exit_code}'}")
+        raw = stdout if stdout is not None else b""
+        if len(raw) > max_bytes:
+            raise ValueError(f"File exceeds max_bytes ({max_bytes}): {path} ({len(raw)} bytes)")
+        return raw
+
     def read_file_bytes(self, path: str) -> bytes:
-        """读取沙箱内文件内容（二进制，base64 传输）"""
-        resp = self.execute(f"base64 '{path}'")
-        if resp.exit_code != 0:
-            raise FileNotFoundError(f"Cannot read file: {path} — {resp.output}")
-        return base64.b64decode(resp.output.strip())
+        """读取沙箱内文件内容（原生二进制字节流，不受 100k 文本截断影响）"""
+        return self._read_raw_bytes(path)
+
+    def _write_raw_bytes(self, remote_path: str, data: bytes) -> None:
+        """统一分块二进制写原语（自动创建父目录，48KB 分块防 ARG_MAX 溢出）。"""
+        dir_path = "/".join(remote_path.rstrip("/").split("/")[:-1]) or "/"
+        quoted_dir = shlex.quote(dir_path)
+        quoted_path = shlex.quote(remote_path)
+        mkdir_resp = self.execute(f"mkdir -p {quoted_dir}")
+        if mkdir_resp.exit_code != 0:
+            raise OSError(f"Cannot create parent directory: {dir_path} — {mkdir_resp.output}")
+
+        if not data:
+            resp = self.execute(f": > {quoted_path}")
+            if resp.exit_code != 0:
+                raise OSError(f"Cannot write file: {remote_path} — {resp.output}")
+            return
+
+        chunk_size = 48 * 1024
+        for idx in range(0, len(data), chunk_size):
+            chunk = data[idx : idx + chunk_size]
+            encoded = base64.b64encode(chunk).decode("ascii")
+            op = ">" if idx == 0 else ">>"
+            resp = self.execute(f"echo '{encoded}' | base64 -d {op} {quoted_path}")
+            if resp.exit_code != 0:
+                raise OSError(f"Cannot write file: {remote_path} — {resp.output}")
 
     def write_file(self, path: str, content: str | bytes) -> str:
-        """写入内容到沙箱内文件（自动创建父目录）"""
-        # 确保父目录存在
-        dir_path = "/".join(path.rstrip("/").split("/")[:-1]) or "/"
-        self.execute(f"mkdir -p '{dir_path}'")
-
-        if isinstance(content, str):
-            # 文本写入：base64 编码避免 shell 转义问题
-            encoded = base64.b64encode(content.encode("utf-8")).decode("ascii")
-            resp = self.execute(f"echo '{encoded}' | base64 -d > '{path}'")
-        else:
-            # 二进制写入
-            encoded = base64.b64encode(content).decode("ascii")
-            resp = self.execute(f"echo '{encoded}' | base64 -d > '{path}'")
-
-        if resp.exit_code != 0:
-            raise OSError(f"Cannot write file: {path} — {resp.output}")
+        """写入内容到沙箱内文件（复用 _write_raw_bytes）"""
+        raw_bytes = content.encode("utf-8") if isinstance(content, str) else bytes(content)
+        self._write_raw_bytes(path, raw_bytes)
         return f"OK: {path}"
 
     def list_dir(self, path: str = ".") -> list[str]:
@@ -288,28 +316,6 @@ class CustomOpenSandbox(BaseSandbox):
         resp = self.execute("env")
         return resp.output
 
-    def pip_install(self, package: str) -> str:
-        """安装 Python 包"""
-        resp = self.execute(f"pip install {package} -q", timeout=120)
-        if resp.exit_code != 0:
-            return f"pip install failed: {resp.output}"
-        return f"OK: installed {package}"
-
-    def python_exec(self, script: str) -> ExecuteResponse:
-        """执行 Python 脚本（写入临时文件再运行）"""
-        self.write_file("/tmp/_sandbox_script.py", script)
-        return self.execute("python /tmp/_sandbox_script.py", timeout=60)
-
-    def go_exec(self, code: str) -> ExecuteResponse:
-        """执行 Go 代码"""
-        self.write_file("/tmp/_sandbox_main.go", code)
-        return self.execute("cd /tmp && go run _sandbox_main.go", timeout=60)
-
-    def node_exec(self, code: str) -> ExecuteResponse:
-        """执行 Node.js 代码"""
-        self.write_file("/tmp/_sandbox_script.js", code)
-        return self.execute("node /tmp/_sandbox_script.js", timeout=60)
-
     # ============================================================
     # 生命周期
     # ============================================================
@@ -352,42 +358,28 @@ class CustomOpenSandbox(BaseSandbox):
     # ============================================================
 
     def download_files(self, paths: list[str]) -> list[FileDownloadResponse]:
-        """从容器中下载文件（base64 传输）"""
+        """从容器中下载文件（原生字节流读取，绕过 100k 文本截断）"""
         results = []
         for path in paths:
             try:
-                resp = self.execute(f"base64 '{path}'")
-                if resp.exit_code == 0 and resp.output.strip():
-                    content = base64.b64decode(resp.output.strip())
-                    results.append(
-                        FileDownloadResponse(path=path, content=content, error=None)
+                content = self._read_raw_bytes(path)
+                results.append(
+                    FileDownloadResponse(path=path, content=content, error=None)
+                )
+            except FileNotFoundError:
+                results.append(
+                    FileDownloadResponse(
+                        path=path, content=None, error="file_not_found"
                     )
-                else:
-                    results.append(
-                        FileDownloadResponse(
-                            path=path, content=None, error="file_not_found"
-                        )
-                    )
+                )
             except Exception as e:
                 results.append(
                     FileDownloadResponse(path=path, content=None, error=str(e))
                 )
         return results
 
-    def download_file_to_host(self, remote_path: str, local_path: str) -> str:
-        """从沙箱下载文件到宿主机指定路径"""
-        try:
-            content = self.read_file_bytes(remote_path)
-            from pathlib import Path
-
-            Path(local_path).parent.mkdir(parents=True, exist_ok=True)
-            Path(local_path).write_bytes(content)
-            return f"OK: {remote_path} -> {local_path}"
-        except Exception as e:
-            return f"Download failed: {e}"
-
     def upload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
-        """上传文件到容器（tar 流方式）"""
+        """上传文件到容器（优先 tar 流，read-only tmpfs 自动回退统一 _write_raw_bytes）"""
         results = []
         for path, content in files:
             try:
@@ -405,17 +397,10 @@ class CustomOpenSandbox(BaseSandbox):
                     self._container.put_archive(dir_name, tar_stream.read())
                 except Exception as put_err:
                     # --read-only 根文件系统下 Docker put_archive 无法写入 tmpfs 挂载点，
-                    # 改走容器内分段 base64 追加写入到可写 tmpfs（如 /tmp、/workspace、/skills）。
+                    # 统一走 _write_raw_bytes 写入可写 tmpfs（如 /tmp、/workspace、/skills）。
                     if "read-only" not in str(put_err).lower():
                         raise
-                    self.execute(f"mkdir -p '{dir_name}' && : > '{path}'")
-                    encoded = base64.b64encode(content).decode("ascii")
-                    chunk_size = 32768
-                    for i in range(0, len(encoded), chunk_size):
-                        chunk = encoded[i : i + chunk_size]
-                        resp = self.execute(f"printf '%s' '{chunk}' | base64 -d >> '{path}'")
-                        if resp.exit_code != 0:
-                            raise RuntimeError(f"tmpfs write failed: {resp.output}")
+                    self._write_raw_bytes(path, bytes(content))
                 results.append(FileUploadResponse(path=path, error=None))
             except Exception as e:
                 results.append(FileUploadResponse(path=path, error=str(e)))

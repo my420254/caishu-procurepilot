@@ -1,4 +1,4 @@
-"""PostgreSQL JSONB 持久化 Store（替代 MongoDBStore，统一收敛至 PG）。"""
+"""PostgreSQL JSONB 持久化 Store（统一收敛至 PostgreSQL）。"""
 from __future__ import annotations
 
 import asyncio

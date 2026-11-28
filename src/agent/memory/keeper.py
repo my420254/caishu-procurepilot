@@ -5,7 +5,7 @@
 写入方互相覆盖（这正是 P0 要修的那个 Bug 的根因）。
 
 对 Store 的要求只有四个方法：``get/put/search/delete``，
-所以既能接 ``MongoDBStore``，也能在测试里接一个纯内存的假 Store。
+所以既能接生产环境的 PostgreSQL ``PostgresKVStore``，也能在测试里接一个纯内存的假 Store。
 """
 from __future__ import annotations
 
@@ -79,10 +79,22 @@ def reset_sweep_state() -> None:
 class MemoryKeeper:
     """一位用户的记忆管家。"""
 
-    def __init__(self, store: Any, user_id: str, config: Optional[MemoryConfig] = None):
+    def __init__(
+        self,
+        store: Any,
+        user_id: str,
+        config: Optional[MemoryConfig] = None,
+        embedder: Any = None,
+    ):
         self._store = store
         self.user_id = user_id or "default_user"
         self.config = config or DEFAULT_MEMORY_CONFIG
+        if embedder is not None:
+            self._embedder = embedder
+        else:
+            from .embeddings import get_default_embedder
+
+            self._embedder = get_default_embedder()
 
     # ============================================================
     # 基础读写
@@ -98,6 +110,11 @@ class MemoryKeeper:
     def put(self, item: MemoryItem) -> Optional[MemoryItem]:
         if not self.available or item is None:
             return None
+        if self._embedder is not None and item.embedding is None:
+            vec = self._embedder.embed_one(item.searchable_text())
+            if vec:
+                item.embedding = vec
+                item.embedding_model = getattr(self._embedder, "model_name", "")
         item.updated_at = now_iso()
         try:
             self._store.put(self.namespace(item.type), item.store_key, item.to_dict())
@@ -433,7 +450,11 @@ class MemoryKeeper:
         if not candidates:
             return []
 
-        ranked = scoring.rank(query, candidates, self.config, now_dt)
+        query_embedding = None
+        if self._embedder is not None and any(getattr(c, "embedding", None) for c in candidates):
+            query_embedding = self._embedder.embed_one(query)
+
+        ranked = scoring.rank_hybrid(query, candidates, query_embedding, self.config, now_dt)
         floor = self.config.min_retrieval_score
         hits = [(item, score) for item, score in ranked if score >= floor]
         hits = hits[: (k or self.config.retrieval_k)]

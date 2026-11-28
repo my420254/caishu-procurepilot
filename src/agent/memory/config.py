@@ -1,7 +1,7 @@
 """三层记忆（HOT / WARM / COLD）的配置。
 
-只依赖标准库，方便在不装 langchain / pymongo 的环境里单独跑测试。
-所有参数都可用环境变量覆盖，默认值按"单机 + MongoDB"的规模给出。
+只依赖标准库，方便在不装 langchain 或数据库驱动的环境里单独跑测试。
+所有参数都可用环境变量覆盖，默认值按单机 PostgreSQL 持久化规模给出。
 """
 from __future__ import annotations
 
@@ -51,9 +51,9 @@ class MemoryConfig:
     max_recent_suppliers: int = 10
 
     # --- 打分 ---
-    half_life_days: float = 30.0        # 召回时的时间衰减半衰期
-    weight_text: float = 0.6            # 文本相关度权重
-    weight_recency: float = 0.2         # 新鲜度权重
+    half_life_days: float = 14.0        # 召回时的时间衰减半衰期
+    weight_text: float = 0.5            # 文本相关度权重
+    weight_recency: float = 0.3         # 新鲜度权重
     weight_access: float = 0.1          # 被引用频次权重
     weight_confidence: float = 0.1      # 置信度权重
 
@@ -84,7 +84,11 @@ class MemoryConfig:
             max_semantic_history=_env_int("MEMORY_MAX_SEMANTIC_HISTORY", 3),
             max_recent_queries=_env_int("MEMORY_MAX_RECENT_QUERIES", 5),
             max_recent_suppliers=_env_int("MEMORY_MAX_RECENT_SUPPLIERS", 10),
-            half_life_days=_env_float("MEMORY_HALF_LIFE_DAYS", 30.0),
+            half_life_days=_env_float("MEMORY_HALF_LIFE_DAYS", 14.0),
+            weight_text=_env_float("MEMORY_WEIGHT_TEXT", 0.5),
+            weight_recency=_env_float("MEMORY_WEIGHT_RECENCY", 0.3),
+            weight_access=_env_float("MEMORY_WEIGHT_ACCESS", 0.1),
+            weight_confidence=_env_float("MEMORY_WEIGHT_CONFIDENCE", 0.1),
             sweep_interval_seconds=_env_int("MEMORY_SWEEP_INTERVAL_SECONDS", 900),
             episode_summary_chars=_env_int("MEMORY_EPISODE_SUMMARY_CHARS", 400),
             warm_brief_chars=_env_int("MEMORY_WARM_BRIEF_CHARS", 160),

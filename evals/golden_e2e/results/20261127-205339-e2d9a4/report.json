@@ -1,0 +1,42 @@
+{
+  "run_id": "20261127-205339-e2d9a4",
+  "total": 1,
+  "passed": 0,
+  "failed": 1,
+  "p50_ttft_ms": 8121.8,
+  "p95_ttft_ms": 8121.8,
+  "results": [
+    {
+      "id": "E2E-SBX-01",
+      "suite": "sandbox_charts_docs",
+      "role": "buyer",
+      "title": "库存缺口柱状图生成与沙箱文件检查及下载",
+      "passed": false,
+      "seconds": 40.21,
+      "first_event_ms": 3233.3,
+      "ttft_ms": 8121.8,
+      "tools_called": [
+        "inventory_warning",
+        "generate_chart",
+        "generate_chart",
+        "generate_chart",
+        "list_sandbox_files",
+        "download_sandbox_file"
+      ],
+      "skills_read": [],
+      "missing_expected_tools": [],
+      "missing_expected_skills": [
+        "inventory-optimizer",
+        "report-generator"
+      ],
+      "hit_forbidden_tools": [],
+      "missing_text": [],
+      "bad_text": [],
+      "download_ok": false,
+      "download_urls": [
+        "/api/download/低库存预警物料缺口数量.png`"
+      ],
+      "errors": []
+    }
+  ]
+}

@@ -5,12 +5,13 @@ import { ChatMessage } from "@/lib/types";
 import MessageBubble from "./MessageBubble";
 
 interface Props {
+  threadId?: string | null;
   messages: ChatMessage[];
   streaming: boolean;
   showToolCalls: boolean;
 }
 
-export default function MessageList({ messages, streaming, showToolCalls }: Props) {
+export default function MessageList({ threadId, messages, streaming, showToolCalls }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
@@ -40,6 +41,7 @@ export default function MessageList({ messages, streaming, showToolCalls }: Prop
       {messages.map((msg, idx) => (
         <MessageBubble
           key={msg.id}
+          threadId={threadId}
           message={msg}
           isStreaming={streaming && idx === messages.length - 1 && msg.role === "assistant"}
           showToolCalls={showToolCalls}

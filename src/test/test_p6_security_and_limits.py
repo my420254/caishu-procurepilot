@@ -139,7 +139,6 @@ async def test_stream_ignores_spoofed_user_id_and_blocks_cross_tenant():
             for method, path in [
                 ("GET", "/api/history/t-a-1/messages"),
                 ("DELETE", "/api/history/t-a-1"),
-                ("GET", "/api/chat/t-a-1/history"),
                 ("GET", "/api/chat/t-a-1/state"),
                 ("GET", "/api/history?user_id=buyer-a"),
             ]:

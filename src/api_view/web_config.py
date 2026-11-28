@@ -9,10 +9,37 @@
 from __future__ import annotations
 
 import asyncio
+import os
+from typing import Mapping
 
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 
 from ..agent.env_utils import get_env
+
+VALID_APP_ENVS = frozenset({"development", "test", "staging", "production"})
+
+
+def validate_production_env(env: Mapping[str, str] | None = None) -> str:
+    """校验 APP_ENV 与 staging/production 环境下的安全底线，违背时 Fail-Closed 阻断启动。"""
+    source = env if env is not None else os.environ
+    app_env = str(source.get("APP_ENV") or "development").strip().lower()
+    if app_env not in VALID_APP_ENVS:
+        raise RuntimeError(f"Invalid APP_ENV={app_env!r}; expected one of {sorted(VALID_APP_ENVS)}")
+
+    if app_env in {"staging", "production"}:
+        auth_req = str(source.get("WEB_AUTH_REQUIRED") or "true").strip().lower()
+        if auth_req in {"0", "false", "no"}:
+            raise RuntimeError(f"APP_ENV={app_env} forbids WEB_AUTH_REQUIRED={auth_req!r}")
+        secret = str(source.get("WEB_AUTH_SECRET") or "").strip()
+        if len(secret) < 16:
+            raise RuntimeError(f"APP_ENV={app_env} requires WEB_AUTH_SECRET with length >= 16")
+        unsafe_shell = str(source.get("ALLOW_UNSAFE_LOCAL_SHELL") or "false").strip().lower()
+        if unsafe_shell in {"1", "true", "yes"}:
+            raise RuntimeError(f"APP_ENV={app_env} forbids ALLOW_UNSAFE_LOCAL_SHELL=true")
+        dsn = str(source.get("POSTGRES_DSN") or source.get("ERP_DSN") or "").strip()
+        if not dsn or ":123456@" in dsn or ":postgres@127.0.0.1" in dsn:
+            raise RuntimeError(f"APP_ENV={app_env} requires strong non-default POSTGRES_DSN")
+    return app_env
 
 # 环境变量读取优先级：POSTGRES_DSN > ERP_DSN > 本地默认连接串（供开发与集成测试兜底）
 DEFAULT_POSTGRES_DSN = "postgresql://postgres:123456@127.0.0.1:15432/erp"
@@ -80,6 +107,42 @@ _AGENT_DDL_STATEMENTS: tuple[str, ...] = (
         payload JSONB NOT NULL DEFAULT '{}'::jsonb,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+    """,
+    # 6) 轮次级遥测与用户反馈表：支撑隐式重述/纠错检测、显式 👍/👎 反馈、金丝雀 A/B 对比与 Bad Case 挖掘
+    """
+    CREATE TABLE IF NOT EXISTS agent_turn_telemetry (
+        turn_id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'buyer',
+        ab_variant TEXT NOT NULL DEFAULT 'control_v1',
+        is_shadow BOOLEAN NOT NULL DEFAULT FALSE,
+        user_query TEXT NOT NULL DEFAULT '',
+        assistant_preview TEXT NOT NULL DEFAULT '',
+        ttft_ms DOUBLE PRECISION,
+        latency_ms DOUBLE PRECISION,
+        token_estimate INTEGER NOT NULL DEFAULT 0,
+        tool_calls JSONB NOT NULL DEFAULT '[]'::jsonb,
+        tool_error_count INTEGER NOT NULL DEFAULT 0,
+        loop_guard_tripped BOOLEAN NOT NULL DEFAULT FALSE,
+        status TEXT NOT NULL DEFAULT 'completed',
+        hitl_interrupted BOOLEAN NOT NULL DEFAULT FALSE,
+        hitl_resolved BOOLEAN NOT NULL DEFAULT FALSE,
+        implicit_rephrase BOOLEAN NOT NULL DEFAULT FALSE,
+        implicit_negative_cue BOOLEAN NOT NULL DEFAULT FALSE,
+        explicit_rating TEXT,
+        feedback_comment TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_agent_turn_telemetry_thread_created
+        ON agent_turn_telemetry (thread_id, created_at DESC)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_agent_turn_telemetry_variant_created
+        ON agent_turn_telemetry (ab_variant, created_at DESC)
     """,
 )
 

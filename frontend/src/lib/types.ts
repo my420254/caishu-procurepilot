@@ -27,10 +27,9 @@ export interface SSEToolEndEvent {
   id: string;
 }
 
-export interface SSEInterruptEvent {
+export interface SSEInterruptEvent extends InterruptData {
   type: "interrupt";
-  interrupt_type: "hitl_approval" | "order_info_supplement";
-  data: InterruptData;
+  data?: InterruptData;
 }
 
 export interface SSEDoneEvent {
@@ -74,6 +73,17 @@ export type SSEEvent =
   | SSEPhaseEvent;
 
 // ===== 中断数据 =====
+export interface ActionRequestItem {
+  name?: string;
+  args?: Record<string, unknown>;
+  description?: string;
+}
+
+export interface ReviewConfigItem {
+  action_name?: string;
+  allowed_decisions?: string[];
+}
+
 export interface InterruptData {
   interrupt_type: string;
   // order_info_supplement
@@ -81,9 +91,13 @@ export interface InterruptData {
   missing_fields?: string[];
   message?: string;
   // hitl_approval
-  order_data?: Record<string, unknown>;
+  order_data?: Record<string, unknown> | ActionRequestItem[];
   tool_name?: string;
   tool_args?: Record<string, unknown>;
+  action_requests?: ActionRequestItem[];
+  review_configs?: ReviewConfigItem[];
+  allowed_decisions?: string[];
+  description?: string;
 }
 
 // ===== 消息类型 =====
@@ -101,6 +115,8 @@ export interface ChatMessage {
   content: string;
   source?: string;
   toolCalls?: ToolCallInfo[];
+  feedback?: "up" | "down";
+  feedbackComment?: string;
   timestamp: number;
 }
 
@@ -128,19 +144,28 @@ export interface Conversation {
 export interface ChatRequest {
   message: string;
   thread_id: string;
-  user_id: string;
-  username: string;
+  user_id?: string;
+  username?: string;
 }
 
 export interface ResumeRequest {
   thread_id: string;
-  resume_data: Record<string, unknown>;
+  resume: unknown;
 }
 
 // ===== 功能卡片 =====
+export type RoleType = "buyer" | "approver" | "warehouse" | "admin";
+
+export interface UserIdentity {
+  user_id: string;
+  username: string;
+  role: RoleType;
+}
+
 export interface CapabilityCard {
   icon: string;
   title: string;
   description: string;
   prompt: string;
+  roles?: RoleType[];
 }

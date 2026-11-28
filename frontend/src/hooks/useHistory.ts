@@ -4,35 +4,38 @@ import { useState, useCallback, useEffect } from "react";
 import { Conversation } from "@/lib/types";
 import { getConversations, deleteConversation } from "@/lib/api";
 
-export function useHistory() {
+export function useHistory(enabled: boolean = true) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
+    setError(null);
     try {
       const data = await getConversations();
       setConversations(data);
-    } catch {
-      // 静默失败
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载历史会话失败");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) {
+      setConversations([]);
+      return;
+    }
     refresh();
-    // 窗口获得焦点时自动刷新（解决后端重启后历史不显示问题）
     const onFocus = () => refresh();
     window.addEventListener("focus", onFocus);
-    // 首次加载失败时 3s 后重试
-    const retry = setTimeout(() => refresh(), 3000);
     return () => {
       window.removeEventListener("focus", onFocus);
-      clearTimeout(retry);
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   const remove = useCallback(
     async (threadId: string) => {
@@ -41,8 +44,8 @@ export function useHistory() {
         setConversations((prev) =>
           prev.filter((c) => c.thread_id !== threadId)
         );
-      } catch {
-        // 静默失败
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "删除会话失败");
       }
     },
     []
@@ -57,6 +60,7 @@ export function useHistory() {
   return {
     conversations: filtered,
     loading,
+    error,
     searchQuery,
     setSearchQuery,
     refresh,

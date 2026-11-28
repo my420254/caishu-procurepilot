@@ -1,6 +1,6 @@
 ---
 name: skill-management
-description: 技能管理操作手册 - 下载、创建、测试、分配技能的完整流程
+description: 技能管理操作手册 - 安装外部技能、离线校验技能包结构与查看用户已持久化技能
 scope: main
 version: 1.0.0
 ---
@@ -8,56 +8,25 @@ version: 1.0.0
 # 技能管理操作手册
 
 ## 概述
-本技能定义了 Agent 管理技能库的标准操作流程，包括从外部下载技能、创建新技能、测试验证、以及分配给子Agent。
+本技能定义了采枢（CaiShu）技能库的标准管理流程。由于 Docker 沙箱运行在 `network_mode=none` 物理断网隔离环境中，**所有外网下载动作必须通过宿主机受控工具完成，沙箱脚本仅负责离线校验**。
 
-## 技能生命周期
+## 标准操作流程
 
-### 1. 下载技能
-```python
-# 使用 download_skill.py 从URL下载技能包
-python /skills/main/skill-management/download_skill.py --url <skill_zip_url> --target /skills/procurement/
+### 1. 从外部 URL 安全安装技能
+直接调用宿主机受控工具 `install_skill(url, skill_name)`：
+1. 工具自动执行公网 SSRF 校验（拦截内网/回环地址）并下载归档包；
+2. 推送至沙箱 `/tmp/_skill_install_*` 进行 `SKILL.md` YAML frontmatter 校验与 Python 危险调用静态扫描；
+3. 验证通过后持久化到用户隔离 Store 命名空间 `("persisted-skills", user_id)`（在对话文件系统挂载路径为 `/persisted-skills/{skill_name}/`）。
+
+### 2. 查看当前用户已安装技能
+调用 `list_user_skills()` 列出当前用户在 Store 中的持久化技能，或调用 `list_skills()` 浏览含内置与用户技能在内的完整目录。
+
+### 3. 沙箱内离线校验本地技能目录或归档包
+在断网沙箱内使用 `download_skill.py` 执行结构校验（零网络依赖）：
+```bash
+python /skills/main/skill-management/download_skill.py --validate-dir /workspace/my-skill
+python /skills/main/skill-management/download_skill.py --archive /workspace/my-skill.zip --target /workspace/unpacked
 ```
-
-**流程：**
-1. 从指定URL下载 .zip 文件
-2. 解压到目标目录
-3. 验证 SKILL.md 存在且格式正确
-4. 验证 frontmatter 包含必填字段（name, description, scope）
-
-### 2. 创建技能
-新技能必须包含：
-- `SKILL.md` — 技能定义文件（含 YAML frontmatter）
-- 可选的 Python 脚本（沙箱内执行）
-
-**SKILL.md 格式：**
-```markdown
----
-name: skill-name
-description: 一句话描述
-scope: procurement|main
-version: 1.0.0
----
-
-# 技能标题
-
-## 使用场景
-...
-
-## 操作步骤
-...
-```
-
-### 3. 测试技能
-在沙箱中执行技能附带的脚本，验证：
-- 脚本无语法错误
-- 依赖已安装
-- 输出格式正确
-
-### 4. 持久化与生效
-将技能写入 `/persisted-skills/{scope}/{skill-name}/SKILL.md` 后，由 `ProgressiveSkillsMiddleware` 自动按作用域暴露给对应智能体：
-- 下载 → 创建 → 测试 → 持久化到 StoreBackend
-
-## 注意事项
-- 技能文件存储在 `/persisted-skills/` 路径（StoreBackend）
-- 本地技能源文件在 `src/skills/` 目录
-- 沙箱内技能路径: `/skills/{scope}/{skill-name}/`
+校验项包括：
+- `SKILL.md` 存在且以 `---` YAML frontmatter 开头；
+- `frontmatter` 必须包含 `name`、`description` 字段（自定义技能建议补充 `scope`、`version`）。

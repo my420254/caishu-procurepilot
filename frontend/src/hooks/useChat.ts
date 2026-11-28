@@ -6,9 +6,6 @@ import { ChatMessage, ToolCallInfo, SSEEvent, InterruptData, TodoItem } from "@/
 import { streamChat, resumeChat } from "@/lib/api";
 import { useSSE } from "./useSSE";
 
-const USER_ID = "user-001";
-const USERNAME = "采购管理员";
-
 export type HarnessPhase = "idle" | "thinking" | "planning" | "executing" | "reviewing" | "done";
 
 export function useChat() {
@@ -102,10 +99,16 @@ export function useChat() {
           break;
         }
 
-        case "interrupt":
+        case "interrupt": {
+          const raw = event as unknown as InterruptData & {
+            type: string;
+            data?: InterruptData;
+          };
+          const { type: _ignored, data: nested, ...flat } = raw;
           setInterrupted(true);
-          setInterruptData(event.data);
+          setInterruptData(nested ?? flat);
           break;
+        }
 
         case "thinking":
           if (event.status === "start") {
@@ -224,8 +227,6 @@ export function useChat() {
           {
             message: content.trim(),
             thread_id: threadId,
-            user_id: USER_ID,
-            username: USERNAME,
           },
           onChunk,
           signal
@@ -253,7 +254,7 @@ export function useChat() {
   );
 
   const resumeWith = useCallback(
-    (resumeData: Record<string, unknown>) => {
+    (resumePayload: unknown) => {
       setInterrupted(false);
       setInterruptData(null);
       setStreaming(true);
@@ -261,7 +262,7 @@ export function useChat() {
 
       start((onChunk, signal) =>
         resumeChat(
-          { thread_id: threadId, resume_data: resumeData },
+          { thread_id: threadId, resume: resumePayload },
           onChunk,
           signal
         )
@@ -284,13 +285,13 @@ export function useChat() {
   }, [abort, resetAssistantState]);
 
   const loadThread = useCallback(
-    (id: string, msgs: ChatMessage[]) => {
+    (id: string, msgs: ChatMessage[], pendingInterrupt?: InterruptData | null) => {
       abort();
       setThreadId(id);
       setMessages(msgs);
       setStreaming(false);
-      setInterrupted(false);
-      setInterruptData(null);
+      setInterrupted(Boolean(pendingInterrupt));
+      setInterruptData(pendingInterrupt ?? null);
       setError(null);
       resetAssistantState();
     },

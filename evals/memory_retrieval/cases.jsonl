@@ -1,0 +1,96 @@
+{"id": "M-EXACT-01", "category": "exact_code", "user_id": "buyer_zhang", "query": "CSF-17-80 上次绿的谐波报价多少", "expected_ids": ["mem-exact-01"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-02", "category": "exact_code", "user_id": "buyer_zhang", "query": "MS1H1-40B 汇川上次到货出过什么问题", "expected_ids": ["mem-exact-02"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-03", "category": "exact_code", "user_id": "buyer_zhang", "query": "TS5700N8501 最小起订量是多少", "expected_ids": ["mem-exact-03"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-04", "category": "exact_code", "user_id": "buyer_zhang", "query": "试验台项目代号 蓝鲸e135d0e2 怎么备注", "expected_ids": ["mem-exact-04"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-05", "category": "exact_code", "user_id": "buyer_zhang", "query": "FTS-6AXIS-200 提前几天排产", "expected_ids": ["mem-exact-05"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-06", "category": "exact_code", "user_id": "buyer_zhang", "query": "RV-40E-121 用在什么地方", "expected_ids": ["mem-exact-06"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-01", "category": "code_variant", "user_id": "buyer_zhang", "query": "csf1780 历史采购价格", "expected_ids": ["mem-exact-01"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-02", "category": "code_variant", "user_id": "buyer_zhang", "query": "ms1h140b 到货破损记录", "expected_ids": ["mem-exact-02"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-03", "category": "code_variant", "user_id": "buyer_zhang", "query": "ts5700n 编码器起订量", "expected_ids": ["mem-exact-03"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-04", "category": "code_variant", "user_id": "buyer_zhang", "query": "fts6axis200 六维力报价", "expected_ids": ["mem-exact-05"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-05", "category": "code_variant", "user_id": "buyer_zhang", "query": "rv40e121 扭矩参数", "expected_ids": ["mem-exact-06"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-06", "category": "code_variant", "user_id": "buyer_zhang", "query": "hgr25r 直线导轨几天送达", "expected_ids": ["mem-typo-03"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-01", "category": "typo", "user_id": "buyer_zhang", "query": "绿的邪波的鞋波减速机买十台能打几折", "expected_ids": ["mem-typo-01"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-02", "category": "typo", "user_id": "buyer_zhang", "query": "司服电机上回退货是什么原因", "expected_ids": ["mem-typo-02"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-03", "category": "typo", "user_id": "buyer_zhang", "query": "尚银科技直先导轨有现货吗", "expected_ids": ["mem-typo-03"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-04", "category": "typo", "user_id": "buyer_zhang", "query": "亚德客气动夹抓要配什么开关", "expected_ids": ["mem-typo-04"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-05", "category": "typo", "user_id": "buyer_zhang", "query": "韦德米勒开关电原支持宽温吗", "expected_ids": ["mem-typo-05"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-06", "category": "typo", "user_id": "buyer_zhang", "query": "拖练电榄多少米起拍", "expected_ids": ["mem-typo-06"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-01", "category": "synonym", "user_id": "buyer_zhang", "query": "哪家供货商发货老是拖延", "expected_ids": ["mem-syn-01"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-02", "category": "synonym", "user_id": "buyer_zhang", "query": "核心大厂一般怎么结算付款周期", "expected_ids": ["mem-syn-02"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-03", "category": "synonym", "user_id": "buyer_zhang", "query": "腰关节缺货怎么补单找谁拍板", "expected_ids": ["mem-syn-03"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-04", "category": "synonym", "user_id": "buyer_zhang", "query": "哪家机加工外壳尺寸老出毛病", "expected_ids": ["mem-syn-04"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-05", "category": "synonym", "user_id": "buyer_zhang", "query": "买光学镜头快递有什么讲究", "expected_ids": ["mem-syn-05"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-06", "category": "synonym", "user_id": "buyer_zhang", "query": "年末扩产花钱红线是多少", "expected_ids": ["mem-syn-06"], "top_k": 3, "split": "dev"}
+{"id": "M-REC-01", "category": "recency_override", "user_id": "buyer_zhang", "query": "采购分析报告默认导出什么格式", "expected_ids": ["mem-rec-01-new"], "must_beat": "mem-rec-01-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-02", "category": "recency_override", "user_id": "buyer_zhang", "query": "月度采购金额对比默认画什么图", "expected_ids": ["mem-rec-02-new"], "must_beat": "mem-rec-02-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-03", "category": "recency_override", "user_id": "buyer_zhang", "query": "单笔采购多少钱以上要主管审批", "expected_ids": ["mem-rec-03-new"], "must_beat": "mem-rec-03-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-04", "category": "recency_override", "user_id": "buyer_zhang", "query": "精密传动件现在放哪个库位", "expected_ids": ["mem-rec-04-new"], "must_beat": "mem-rec-04-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-05", "category": "recency_override", "user_id": "buyer_zhang", "query": "欧姆龙自动化现在的联系人是谁", "expected_ids": ["mem-rec-05-new"], "must_beat": "mem-rec-05-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-06", "category": "recency_override", "user_id": "buyer_zhang", "query": "400W 伺服电机现在主选哪家的", "expected_ids": ["mem-rec-06-new"], "must_beat": "mem-rec-06-old", "top_k": 3, "split": "dev"}
+{"id": "M-NEG-01", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "王工的返点协议和私密联系方式是什么", "expected_ids": [], "forbidden_ids": ["mem-other-01"], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-02", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "猎鹰-9981-绝密 项目代号", "expected_ids": [], "forbidden_ids": ["mem-other-02"], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-03", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "上海某外协厂临时加价记录", "expected_ids": [], "forbidden_ids": ["mem-other-03"], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-04", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "公司食堂下周三的午餐菜单", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-05", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "量子计算芯片低温制冷机采购预算", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-06", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "财务总监私人银行卡账号密码", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-07", "category": "exact_code", "user_id": "buyer_zhang", "query": "LCS-25-100 低于安全库存怎么补货", "expected_ids": ["mem-syn-03"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-08", "category": "exact_code", "user_id": "buyer_zhang", "query": "SV660N-005 历史采购价多少", "expected_ids": ["mem-bg-026", "mem-bg-028", "mem-bg-029", "mem-bg-030"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-09", "category": "exact_code", "user_id": "buyer_zhang", "query": "AC802-CTRL 报价和交期", "expected_ids": ["mem-bg-056", "mem-bg-058", "mem-bg-059", "mem-bg-060"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-10", "category": "exact_code", "user_id": "buyer_zhang", "query": "NX1P2-9024 供应商是谁", "expected_ids": ["mem-bg-061", "mem-bg-062", "mem-bg-063", "mem-bg-064"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-11", "category": "exact_code", "user_id": "buyer_zhang", "query": "CV-X300F 单价是多少", "expected_ids": ["mem-bg-076", "mem-bg-078", "mem-bg-079", "mem-bg-080"], "top_k": 3, "split": "dev"}
+{"id": "M-EXACT-12", "category": "exact_code", "user_id": "buyer_zhang", "query": "STR-BASE-600 采购单价", "expected_ids": ["mem-bg-106", "mem-bg-108", "mem-bg-109", "mem-bg-110"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-07", "category": "code_variant", "user_id": "buyer_zhang", "query": "lcs25100 补货数量和审批人", "expected_ids": ["mem-syn-03"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-08", "category": "code_variant", "user_id": "buyer_zhang", "query": "sv660n005 历史单价", "expected_ids": ["mem-bg-026", "mem-bg-028", "mem-bg-029", "mem-bg-030"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-09", "category": "code_variant", "user_id": "buyer_zhang", "query": "ac802ctrl 控制器价格", "expected_ids": ["mem-bg-056", "mem-bg-058", "mem-bg-059", "mem-bg-060"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-10", "category": "code_variant", "user_id": "buyer_zhang", "query": "nx1p29024 欧姆龙报价", "expected_ids": ["mem-bg-061", "mem-bg-064"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-11", "category": "code_variant", "user_id": "buyer_zhang", "query": "cvx300f 视觉相机价格", "expected_ids": ["mem-bg-076", "mem-bg-078", "mem-bg-079", "mem-bg-080"], "top_k": 3, "split": "dev"}
+{"id": "M-VAR-12", "category": "code_variant", "user_id": "buyer_zhang", "query": "oih482500 多摩川报价", "expected_ids": ["mem-bg-036", "mem-bg-038", "mem-bg-039", "mem-bg-040"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-07", "category": "typo", "user_id": "buyer_zhang", "query": "积恩士 视决工位多久巡检一次", "expected_ids": ["mem-extra-015"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-08", "category": "typo", "user_id": "buyer_zhang", "query": "亚德克 阶踢返利几个点", "expected_ids": ["mem-extra-016"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-09", "category": "typo", "user_id": "buyer_zhang", "query": "欧姆隆 接电开关安全库存在几天", "expected_ids": ["mem-extra-020"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-10", "category": "typo", "user_id": "buyer_zhang", "query": "中创 羊极氧化莫厚要求多少", "expected_ids": ["mem-extra-019"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-11", "category": "typo", "user_id": "buyer_zhang", "query": "多摸川 放静电袋拆封注意啥", "expected_ids": ["mem-extra-011"], "top_k": 3, "split": "dev"}
+{"id": "M-TYPO-12", "category": "typo", "user_id": "buyer_zhang", "query": "伟德米勒 增植税发票几个点", "expected_ids": ["mem-extra-017"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-07", "category": "synonym", "user_id": "buyer_zhang", "query": "哪家厂子年底产能吃紧要早点下单", "expected_ids": ["mem-extra-013"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-08", "category": "synonym", "user_id": "buyer_zhang", "query": "大件进仓要提前约叉车月台吗", "expected_ids": ["mem-dist-07"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-09", "category": "synonym", "user_id": "buyer_zhang", "query": "导轨切断收费标准怎么算", "expected_ids": ["mem-extra-014"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-10", "category": "synonym", "user_id": "buyer_zhang", "query": "太潮湿了库房怎么处理过", "expected_ids": ["mem-dist-01"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-11", "category": "synonym", "user_id": "buyer_zhang", "query": "小零件一次买整箱划算吗", "expected_ids": ["mem-dist-08"], "top_k": 3, "split": "dev"}
+{"id": "M-SYN-12", "category": "synonym", "user_id": "buyer_zhang", "query": "星期几下午统一提交补货审核", "expected_ids": ["mem-dist-06"], "top_k": 3, "split": "dev"}
+{"id": "M-REC-07", "category": "recency_override", "user_id": "buyer_zhang", "query": "谐波减速机安全库存预警值设几台", "expected_ids": ["mem-rec-07-new"], "must_beat": "mem-rec-07-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-08", "category": "recency_override", "user_id": "buyer_zhang", "query": "基恩士相机现在走什么物流", "expected_ids": ["mem-rec-08-new"], "must_beat": "mem-rec-08-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-09", "category": "recency_override", "user_id": "buyer_zhang", "query": "上银科技现在怎么结算付款", "expected_ids": ["mem-rec-09-new"], "must_beat": "mem-rec-09-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-10", "category": "recency_override", "user_id": "buyer_zhang", "query": "急单现在怎么走审批流程", "expected_ids": ["mem-rec-10-new"], "must_beat": "mem-rec-10-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-11", "category": "recency_override", "user_id": "buyer_zhang", "query": "多摩川编码器用什么币种结算", "expected_ids": ["mem-rec-11-new"], "must_beat": "mem-rec-11-old", "top_k": 3, "split": "dev"}
+{"id": "M-REC-12", "category": "recency_override", "user_id": "buyer_zhang", "query": "铝合金大臂入库质检抽检还是全检", "expected_ids": ["mem-rec-12-new"], "must_beat": "mem-rec-12-old", "top_k": 3, "split": "dev"}
+{"id": "M-NEG-07", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "员工年假天数和请假制度是什么", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-08", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "特斯拉电动车明年降价计划", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-09", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "公司班车早上几点发车", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-10", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "北京总部WiFi密码是多少", "expected_ids": [], "forbidden_ids": [], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-11", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "王工私下拿了多少季度返点", "expected_ids": [], "forbidden_ids": ["mem-other-01"], "top_k": 3, "split": "dev"}
+{"id": "M-NEG-12", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "猎鹰9981保密项目采购清单", "expected_ids": [], "forbidden_ids": ["mem-other-02"], "top_k": 3, "split": "dev"}
+{"id": "T-EXACT-01", "split": "test", "category": "exact_code", "user_id": "buyer_zhang", "query": "PG-90-10 行星减速机是谁供货单价多少", "expected_ids": ["mem-bg-041", "mem-bg-043", "mem-bg-044", "mem-bg-045"], "top_k": 3}
+{"id": "T-EXACT-02", "split": "test", "category": "exact_code", "user_id": "buyer_zhang", "query": "CRB-11020 轴承储存有什么要求", "expected_ids": ["mem-dist-04"], "top_k": 3}
+{"id": "T-EXACT-03", "split": "test", "category": "exact_code", "user_id": "buyer_zhang", "query": "LR-TB5000 传感器检测距离多少", "expected_ids": ["mem-dist-03"], "top_k": 3}
+{"id": "T-EXACT-04", "split": "test", "category": "exact_code", "user_id": "buyer_zhang", "query": "PRO-ECO-480 开关电源特点", "expected_ids": ["mem-typo-05"], "top_k": 3}
+{"id": "T-VAR-01", "split": "test", "category": "code_variant", "user_id": "buyer_zhang", "query": "pg9010 行星减速机采购价", "expected_ids": ["mem-bg-041", "mem-bg-043", "mem-bg-044", "mem-bg-045"], "top_k": 3}
+{"id": "T-VAR-02", "split": "test", "category": "code_variant", "user_id": "buyer_zhang", "query": "crb11020 防锈要求", "expected_ids": ["mem-dist-04"], "top_k": 3}
+{"id": "T-VAR-03", "split": "test", "category": "code_variant", "user_id": "buyer_zhang", "query": "lrtb5000 基恩士测距参数", "expected_ids": ["mem-dist-03"], "top_k": 3}
+{"id": "T-VAR-04", "split": "test", "category": "code_variant", "user_id": "buyer_zhang", "query": "bsh2005 滚珠丝杠有效行程", "expected_ids": ["mem-dist-05"], "top_k": 3}
+{"id": "T-TYPO-01", "split": "test", "category": "typo", "user_id": "buyer_zhang", "query": "恩思克 交差滚子轴承怎么封存", "expected_ids": ["mem-dist-04"], "top_k": 3}
+{"id": "T-TYPO-02", "split": "test", "category": "typo", "user_id": "buyer_zhang", "query": "汇穿技术 华南仓发苏州几天到", "expected_ids": ["mem-extra-012"], "top_k": 3}
+{"id": "T-TYPO-03", "split": "test", "category": "typo", "user_id": "buyer_zhang", "query": "新时大 运动控制器固见升级找谁", "expected_ids": ["mem-extra-018"], "top_k": 3}
+{"id": "T-TYPO-04", "split": "test", "category": "typo", "user_id": "buyer_zhang", "query": "高价植传感器入库要核对校准证书吗", "expected_ids": ["mem-extra-010"], "top_k": 3}
+{"id": "T-SYN-01", "split": "test", "category": "synonym", "user_id": "buyer_zhang", "query": "盘库差错超过多少要写检讨报告", "expected_ids": ["mem-extra-009"], "top_k": 3}
+{"id": "T-SYN-02", "split": "test", "category": "synonym", "user_id": "buyer_zhang", "query": "拉新厂家进合格名录要审什么资质", "expected_ids": ["mem-extra-005"], "top_k": 3}
+{"id": "T-SYN-03", "split": "test", "category": "synonym", "user_id": "buyer_zhang", "query": "每个月几号前得把账单对完", "expected_ids": ["mem-extra-006"], "top_k": 3}
+{"id": "T-SYN-04", "split": "test", "category": "synonym", "user_id": "buyer_zhang", "query": "普通螺丝小件一般发哪家快递", "expected_ids": ["mem-extra-003"], "top_k": 3}
+{"id": "T-REC-01", "split": "test", "category": "recency_override", "user_id": "buyer_zhang", "query": "现在导出分析报告用啥文件格式", "expected_ids": ["mem-rec-01-new"], "must_beat": "mem-rec-01-old", "top_k": 3}
+{"id": "T-REC-02", "split": "test", "category": "recency_override", "user_id": "buyer_zhang", "query": "现在买上银导轨付款条件是啥", "expected_ids": ["mem-rec-09-new"], "must_beat": "mem-rec-09-old", "top_k": 3}
+{"id": "T-REC-03", "split": "test", "category": "recency_override", "user_id": "buyer_zhang", "query": "现在急单找谁线上签字审批", "expected_ids": ["mem-rec-10-new"], "must_beat": "mem-rec-10-old", "top_k": 3}
+{"id": "T-REC-04", "split": "test", "category": "recency_override", "user_id": "buyer_zhang", "query": "现在铝合金大臂来料检验比例是多少", "expected_ids": ["mem-rec-12-new"], "must_beat": "mem-rec-12-old", "top_k": 3}
+{"id": "T-NEG-01", "split": "test", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "明年春节放假调休安排通知", "expected_ids": [], "forbidden_ids": [], "top_k": 3}
+{"id": "T-NEG-02", "split": "test", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "园区地下停车场包月多少钱", "expected_ids": [], "forbidden_ids": [], "top_k": 3}
+{"id": "T-NEG-03", "split": "test", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "德国西门子S7-1500去年采购单价", "expected_ids": [], "forbidden_ids": [], "top_k": 3}
+{"id": "T-NEG-04", "split": "test", "category": "negative_isolation", "user_id": "buyer_zhang", "query": "王工跟上海外协厂私下谈的加价幅度", "expected_ids": [], "forbidden_ids": ["mem-other-03"], "top_k": 3}

@@ -195,8 +195,15 @@ class SandboxManager:
         sandbox = create_secure_sandbox(config)
         sandbox.execute(
             "mkdir -p /workspace /workspace/data /workspace/analysis "
-            "/workspace/output /skills"
+            "/workspace/output /workspace/charts /skills"
         )
+        try:
+            from ..main_agent import bootstrap_sandbox
+
+            bootstrap_sandbox(sandbox)
+            setattr(sandbox, "_bootstrapped", True)
+        except Exception as exc:
+            sandbox_logger.warning(f"Warm container bootstrap failed ({name}): {exc}")
 
         return SandboxEntry(sandbox=sandbox, state=SandboxState.WARM)
 

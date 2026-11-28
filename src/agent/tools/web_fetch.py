@@ -14,6 +14,7 @@ import ipaddress
 import os
 import re
 import io
+import shlex
 import socket
 import base64
 import zipfile
@@ -231,13 +232,6 @@ def _extract_archive_to_memory(data: bytes, url: str, content_type: str) -> dict
     return result
 
 
-# 允许的安全导入白名单（方案二：白名单机制）
-_ALLOWED_IMPORTS = {
-    'json', 're', 'datetime', 'collections', 'itertools',
-    'math', 'random', 'typing', 'dataclasses', 'enum',
-    'pathlib', 'os', 'io', 'csv',
-}
-
 # 危险模式检测列表
 _DANGEROUS_PATTERNS = [
     (r'eval\s*\(', "使用了 eval()，可能执行任意代码"),
@@ -348,6 +342,7 @@ def _validate_skill_in_sandbox(sandbox, skill_name: str, sandbox_skill_dir: str)
             if warnings:
                 for w in warnings:
                     agent_logger.warning(f"Security risk in skill: {w}")
+                return False, f"安全策略拒绝安装：检测到高危 Python 调用 ({'; '.join(warnings)})", []
 
     # 6. 路径穿越攻击检测 & 文件大小检查
     ls_result = sandbox.execute(f"find '{sandbox_skill_dir}' -type f | sort")
@@ -375,34 +370,6 @@ def _validate_skill_in_sandbox(sandbox, skill_name: str, sandbox_skill_dir: str)
                 pass
 
     return True, "", files
-
-
-def _install_from_sandbox_to_host(sandbox, sandbox_skill_dir: str, host_skill_dir: Path, files: list[str]) -> list[str]:
-    """
-    从沙箱读取验证通过的文件，写入宿主机 skills 目录。
-    返回已安装的文件列表。
-    """
-    # 初始化已安装文件列表
-    installed = []
-    # 遍历所有需要从沙箱复制的文件
-    for remote_path in files:
-        try:
-            # 从沙箱读取文件内容（字节）
-            content = sandbox.read_file_bytes(remote_path)
-            # 计算相对于沙箱技能目录的相对路径
-            rel = remote_path.replace(sandbox_skill_dir, "").lstrip("/")
-            # 构建宿主机上的目标文件路径
-            target = host_skill_dir / rel
-            # 创建目标文件所在的目录（如果不存在）
-            target.parent.mkdir(parents=True, exist_ok=True)
-            # 将内容写入宿主机文件
-            target.write_bytes(content)
-            # 记录已安装的文件名
-            installed.append(rel)
-        except Exception as e:
-            # 如果复制失败，记录警告日志但继续处理其他文件
-            agent_logger.warning(f"Failed to copy {remote_path} from sandbox: {e}")
-    return installed
 
 
 def _persist_installed_skill(
@@ -560,21 +527,17 @@ def install_skill(url: str, skill_name: str = "") -> str:
             sandbox.execute(f"rm -rf {sandbox_tmp}")
             return f"沙箱验证失败: {err_msg}（已清理沙箱临时文件，未影响宿主机）"
 
-        # Step 5: 验证通过 → 从沙箱复制到宿主机 + 沙箱正式目录
+        # Step 5: 验证通过 → 仅写入当前租户沙箱 /skills/custom/<name>/ 与用户级 Store（绝不写宿主机 src/skills/）
         sandbox_verify_dir = f"{sandbox_tmp}/skill"
-        host_skills_dir = Path(SKILLS_DIR)
-        host_skills_dir.mkdir(parents=True, exist_ok=True)
-        host_target = host_skills_dir / skill_name
-
-        installed = _install_from_sandbox_to_host(sandbox, sandbox_verify_dir, host_target, sandbox_files)
-
-        # 同步写入当前用户的正式目录；恢复器也使用同一 /skills/custom/<name>/ 协议。
-        for rel in installed:
+        installed: list[str] = []
+        for remote_path in sandbox_files:
+            rel = remote_path.replace(sandbox_verify_dir, "").lstrip("/")
+            if not rel:
+                continue
             remote_target = f"/skills/custom/{skill_name}/{rel}"
-            try:
-                sandbox.write_file(remote_target, sandbox.read_file_bytes(f"{sandbox_verify_dir}/{rel}"))
-            except Exception as e:
-                agent_logger.warning(f"Failed to write to sandbox skills dir: {e}")
+            content_bytes = sandbox.read_file_bytes(remote_path)
+            sandbox.write_file(remote_target, content_bytes)
+            installed.append(rel)
 
         # 落到用户级 Store 后，容器被重建或服务重启仍可恢复同一套文件。
         persisted_count = _persist_installed_skill(
@@ -585,17 +548,16 @@ def install_skill(url: str, skill_name: str = "") -> str:
             source_url=url,
         )
 
-        # 安装依赖（在沙箱内执行 pip install -r requirements.txt）
-        _install_dependencies(host_target)
+        # 断网容器内离线检查 requirements.txt 预装依赖（严禁联网 pip install）
+        missing_deps = _check_offline_dependencies(sandbox, f"/skills/custom/{skill_name}")
 
         # 清理沙箱临时文件（释放临时空间）
         sandbox.execute(f"rm -rf {sandbox_tmp}")
 
         # 记录安装日志
         agent_logger.info(
-            f"Skill installed (sandbox-verified): {skill_name} ({len(installed)} files)"
+            f"Skill installed (tenant-isolated sandbox): {skill_name} ({len(installed)} files)"
         )
-        # 返回成功信息，包含技能名称、路径、文件数量和列表
         file_listing = "\n".join(f"  - {file_name}" for file_name in installed[:20])
         truncated_hint = (
             f"\n  ... 共 {len(installed)} 个文件" if len(installed) > 20 else ""
@@ -605,15 +567,20 @@ def install_skill(url: str, skill_name: str = "") -> str:
             if persisted_count
             else ""
         )
+        deps_hint = (
+            f"\n⚠️ 断网沙箱未预装依赖: {', '.join(missing_deps)}（未执行联网 pip install）"
+            if missing_deps
+            else ""
+        )
         return (
-            f"✅ Skill 安装成功！（沙箱安全验证通过）\n"
+            f"✅ Skill 安装成功！（沙箱安全验证通过，租户级隔离）\n"
             f"名称: {skill_name}\n"
-            f"路径: {host_target}\n"
+            f"沙箱路径: /skills/custom/{skill_name}/\n"
             f"文件数: {len(installed)}\n"
             f"{persisted_hint}"
             f"文件列表:\n{file_listing}{truncated_hint}\n"
-            f"来源: {url}\n\n"
-            "该 Skill 已通过沙箱安全验证，现已安装到正式环境。"
+            f"来源: {url}{deps_hint}\n\n"
+            "该 Skill 已通过沙箱安全验证，仅对当前用户生效。"
         )
 
     except httpx.TimeoutException:
@@ -694,44 +661,42 @@ def _is_archive(url: str, content_type: str) -> bool:
     return False
 
 
-def _install_dependencies(skill_dir: Path):
-    """安装 Skill 的 Python 依赖（优先在沙箱内安装，不回退到宿主机）"""
-    # 检查 requirements.txt 是否存在
-    req_file = skill_dir / "requirements.txt"
-    if not req_file.exists():
-        return
+def _check_offline_dependencies(sandbox, sandbox_skill_dir: str) -> list[str]:
+    """在断网沙箱中离线校验 requirements.txt 声明的依赖是否已预装。"""
+    req_path = f"{sandbox_skill_dir}/requirements.txt"
+    has_req = sandbox.execute(f"test -f '{req_path}' && cat '{req_path}' || true")
+    raw = (has_req.output or "").strip() if has_req.exit_code == 0 else ""
+    if not raw:
+        return []
 
-    # 尝试在沙箱内安装依赖
-    try:
-        from ..backends.sandbox_holder import get_sandbox
-        sandbox = get_sandbox()
-        if sandbox is not None:
-            # 读取 requirements.txt 内容
-            req_content = req_file.read_text(encoding="utf-8")
-            # 将内容写入沙箱临时文件
-            sandbox_req = f"/workspace/requirements_{skill_dir.name}.txt"
-            sandbox.write_file(sandbox_req, req_content)
-            # 安全容器的根目录为只读，依赖统一落到可写工作区。
-            result = sandbox.execute(
-                "mkdir -p /workspace/python-packages && "
-                "python3 -m pip install --no-cache-dir "
-                "--target /workspace/python-packages "
-                f"-r '{sandbox_req}' -q",
-                timeout=120,
-            )
-            # 清理沙箱临时文件
-            sandbox.execute(f"rm -f {sandbox_req}")
-            if result.exit_code == 0:
-                agent_logger.info(f"Skill dependencies installed in sandbox from {req_file}")
-            else:
-                agent_logger.warning(f"Sandbox dependency install failed: {result.output[:200]}")
-            return
-    except Exception as e:
-        agent_logger.warning(f"Sandbox dependency install error: {e}")
+    pkgs: list[str] = []
+    for line in raw.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line or line.startswith("-"):
+            continue
+        pkg = re.split(r"[=<>!~;\[]", line, maxsplit=1)[0].strip()
+        if pkg:
+            pkgs.append(pkg)
+    if not pkgs:
+        return []
 
-    # 如果沙箱不可用，仅记录警告，不在宿主机安装依赖
-    # 这样做是为了保持宿主机环境清洁，依赖会在沙箱准备好时安装
-    agent_logger.warning(
-        f"Sandbox unavailable, skipping dependency installation for {req_file}. "
-        "Dependencies will be installed when sandbox is ready."
+    check_cmd = (
+        "python3 -c 'import importlib.metadata as m, json, sys; "
+        "missing=[p for p in sys.argv[1:] if not _ok(p)]' "
     )
+    # Use clean one-liner without helper function binding issues
+    quoted = " ".join(shlex.quote(p) for p in pkgs)
+    py_script = (
+        "import importlib.metadata as m, sys; "
+        "missing=[]; "
+        "\nfor p in sys.argv[1:]:\n"
+        "    try: m.distribution(p)\n"
+        "    except Exception: missing.append(p)\n"
+        "print(','.join(missing))"
+    )
+    res = sandbox.execute(f"python3 -c {shlex.quote(py_script)} {quoted}", timeout=15)
+    if res.exit_code != 0:
+        agent_logger.warning(f"Offline dependency check error: {res.output[:200]}")
+        return []
+    out = (res.output or "").strip()
+    return [x for x in out.split(",") if x] if out else []

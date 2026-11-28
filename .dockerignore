@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+frontend/node_modules
+frontend/.next
+src/download/*
+!src/download/.gitkeep
+evals/**/results
+.scratch

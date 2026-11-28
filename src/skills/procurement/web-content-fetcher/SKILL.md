@@ -1,7 +1,7 @@
 ---
 name: web-content-fetcher
-description: HTML转Markdown技能 - 将已知 HTML 网页内容清洗为可读 Markdown（不负责结构化 JSON 抓取）
-when_to_use: 当用户给出 HTML 文章/公告链接并需要摘要阅读时使用；若需抓取结构化报价 JSON 请改用 web-scraper。
+description: HTML转Markdown技能 - 配合宿主机 web_fetch，在断网沙箱内将 HTML 清洗为结构化 Markdown
+when_to_use: 当需要把复杂 HTML 页面（含表格、标题、代码块）离线清洗为可读 Markdown 文档时使用；直接抓公网文本优先使用宿主机 web_fetch 工具。
 scope: procurement
 version: 1.0.0
 ---
@@ -9,40 +9,18 @@ version: 1.0.0
 # HTML转Markdown技能
 
 ## 概述
-将抓取的HTML网页内容转换为结构化的Markdown格式，便于Agent理解和引用。
+结合宿主机受控抓取与断网沙箱离线解析的两阶段流程：
+1. 如需获取公网页面纯文本，优先调用宿主机 `@tool web_fetch(url)`（内置 SSRF 防护）；
+2. 如需将保存至沙箱的原始 HTML 文档清洗为保留标题层级与 Markdown 表格的结构化文档，在沙箱执行 `fetcher.py`（仅依赖容器预装的 `beautifulsoup4` 与标准库，零外网请求）。
 
 ## 使用方式
 ```bash
-python /skills/procurement/web-content-fetcher/fetcher.py --url <target_url> --output /output/content.md
+python /skills/procurement/web-content-fetcher/fetcher.py --input /workspace/raw.html --output /workspace/output/content.md
 ```
 
 ## 参数说明
 | 参数 | 必填 | 说明 |
 |------|------|------|
-| `--url` | 是 | 目标网页URL |
-| `--output` | 否 | 输出Markdown路径，默认 /output/content.md |
-| `--max-length` | 否 | 最大输出字符数，默认 8000 |
-
-## 输出格式
-纯Markdown文本，保留：
-- 标题层级 (h1-h6)
-- 列表 (ul/ol)
-- 表格
-- 链接
-- 加粗/斜体
-
-去除：
-- 导航栏、页脚
-- 广告区块
-- 脚本/样式
-- 冗余空白
-
-## 依赖
-- requests
-- beautifulsoup4
-- markdownify
-
-## 配合使用
-1. 先用 `web_search` 找到目标URL
-2. 用本技能转换为Markdown
-3. Agent直接阅读Markdown内容进行分析
+| `--input` | 是 | 沙箱内待清洗的 HTML 文件路径 |
+| `--output` | 否 | 输出 Markdown 路径，默认 `/workspace/output/content.md` |
+| `--max-length` | 否 | 最大字符数，默认 8000 |

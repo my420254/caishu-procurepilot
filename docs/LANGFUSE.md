@@ -31,24 +31,36 @@ ERP_LANGFUSE_CONTENT_POLICY=redacted_full
 
 ---
 
-## 3. Bad Case 数据飞轮（`evals/langfuse_flywheel.py`）
+## 3. 线上遥测、四维归因与 Bad Case 闭环飞轮（`evals/langfuse_flywheel.py` & `evals/replay_bad_case.py`）
+
+采枢同时支持从离线导出 JSON 或在线 PostgreSQL `public.agent_turn_telemetry` + `agent_display_messages` + `agent_harness_traces` 自动挖掘显式与隐式 Bad Case（工具报错、循环护栏触发、高延迟、用户 👎 点踩、连续同义追问 Rephrase、负向纠错表达、HITL 中途放弃），经 `redact_payload` 二次脱敏后完成**四维根因归因**（`context_failure` / `tool_interface_failure` / `reasoning_failure` / `model_capability`）、**真实策略/Prompt 对比评估**（零硬编码倍率凑数）与**单会话沙箱无损重放 + 黄金回归集回流**：
 
 ```bash
-# 1. 导出低分/失败/高耗时 Bad Case（自动二次脱敏）
-python -m evals.langfuse_flywheel export-bad-cases \
+# 1. 从追踪文件或 PostgreSQL 遥测表导出脱敏 Bad Case（含四维归因标签）
+.venv/bin/python -m evals.langfuse_flywheel export-bad-cases \
   --input traces.json \
-  --output evals/golden/bad_cases.jsonl \
+  --output evals/golden_suite/bad_cases.jsonl \
   --max-score 0.7
 
-# 2. 新旧 Prompt 对比回归
-python -m evals.langfuse_flywheel compare-prompts \
-  --dataset evals/golden/bad_cases.jsonl \
-  --baseline v1-old \
-  --candidate v2-new
+# 或直连 PostgreSQL 在线遥测表挖掘显式+隐式负向样本
+.venv/bin/python -m evals.langfuse_flywheel mine-pg \
+  --output evals/golden_suite/bad_cases.jsonl
+
+# 2. 基于真实渲染长度、确定性路由与轨迹回放的新旧 Prompt / 策略对比
+.venv/bin/python -m evals.langfuse_flywheel compare-prompts \
+  --dataset evals/golden_suite/bad_cases.jsonl \
+  --baseline main_v1 \
+  --candidate main_compact_v2
+
+# 3. 单会话 / Bad Case 沙箱零副作用回放（ShadowWriteShield 拦截写操作）并回流至 golden_200.jsonl 回归集
+.venv/bin/python -m evals.replay_bad_case \
+  --input evals/golden_suite/bad_cases.jsonl \
+  --promote-to evals/golden_suite/golden_200.jsonl
 ```
 
-## 4. 单元测试与静态检查
+## 4. 单元测试与发布门禁检查
 
 ```bash
-.venv/bin/pytest -p asyncio src/test/test_observability.py src/test/test_langfuse_flywheel.py -v
+.venv/bin/pytest src/test/test_observability.py src/test/test_langfuse_flywheel.py src/test/test_agentops_closed_loop.py -v
+.venv/bin/python -m evals.release_gate
 ```

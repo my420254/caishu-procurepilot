@@ -183,28 +183,32 @@ class UserSkillsRestoreMiddleware(AgentMiddleware):
             )
 
     def _restore_requirements(self, requirement_paths: set[str]) -> None:
-        """新沙箱重建后重新安装用户 Skill 声明的依赖。"""
+        """断网沙箱下离线校验已恢复 Skill 的依赖可用性（绝不执行联网 pip install）。"""
         for requirement_path in sorted(requirement_paths):
             try:
-                result = self._sandbox_backend.execute(
-                    "mkdir -p /workspace/python-packages && "
-                    "python3 -m pip install --no-cache-dir "
-                    "--target /workspace/python-packages "
-                    f"-r '{requirement_path}' -q",
-                    timeout=120,
+                res = self._sandbox_backend.execute(
+                    f"python3 -c \"import importlib.metadata as m, pathlib, re; "
+                    f"raw=pathlib.Path({requirement_path!r}).read_text(); "
+                    f"pkgs=[re.split(r'[=<>!~;\\[]', l.split('#',1)[0].strip(), 1)[0].strip() for l in raw.splitlines() if l.split('#',1)[0].strip() and not l.strip().startswith('-')]; "
+                    f"missing=[];\n"
+                    f"for p in pkgs:\n"
+                    f"    try: m.distribution(p)\n"
+                    f"    except Exception: missing.append(p)\n"
+                    f"print(','.join(missing))\"",
+                    timeout=15,
                 )
-                if result.exit_code == 0:
-                    middleware_logger.info(
-                        f"Restored dependencies for persisted Skill: {requirement_path}"
+                missing = (res.output or "").strip() if res.exit_code == 0 else "check_failed"
+                if missing:
+                    middleware_logger.warning(
+                        f"Offline sandbox missing deps for {requirement_path}: {missing}"
                     )
                 else:
-                    middleware_logger.warning(
-                        "Persisted Skill dependency restore failed for "
-                        f"{requirement_path}: {result.output[:300]}"
+                    middleware_logger.info(
+                        f"Offline sandbox dependencies satisfied for {requirement_path}"
                     )
             except Exception as exc:
                 middleware_logger.warning(
-                    f"Persisted Skill dependency restore error for {requirement_path}: {exc}"
+                    f"Persisted Skill dependency check error for {requirement_path}: {exc}"
                 )
 
     def invalidate(self) -> None:

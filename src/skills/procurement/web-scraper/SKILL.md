@@ -1,48 +1,27 @@
 ---
 name: web-scraper
-description: 网页抓取技能 - 仅用于抓取结构化 JSON/API 或动态网页原始数据（不负责 HTML 转 Markdown）
-when_to_use: 当需要获取结构化 JSON/API 响应或原始表格数据时使用；若只需将 HTML 网页转为 Markdown 文本请改用 web-content-fetcher。
+description: 结构化HTML/表格提取技能 - 在断网沙箱内将 HTML 清洗提取为结构化 JSON（标题、选择器正文、二维表格、链接）
+when_to_use: 当需要从已获取的 HTML 报价页面中提取结构化表格与链接 JSON 时使用；公网检索与页面拉取请先调用宿主机 web_search / web_fetch 工具。
 scope: procurement
 version: 1.0.0
 ---
 
-# 网页抓取技能
+# 结构化网页解析技能
 
 ## 概述
-在沙箱环境中执行网页抓取，获取供应商报价页面、行业资讯等公开网页内容。
+在断网沙箱环境中解析已落盘的 HTML 页面，提取页面标题、CSS 选择器文本、所有二维表格（`tables`）与超链接列表，输出标准 JSON 供后续 `pandas` 比价计算。
 
 ## 使用方式
 ```bash
-python /skills/procurement/web-scraper/scraper.py --url <target_url> --output /output/scraped.json
+python /skills/procurement/web-scraper/scraper.py --input /workspace/page.html --output /workspace/output/scraped.json
 ```
 
 ## 参数说明
 | 参数 | 必填 | 说明 |
 |------|------|------|
-| `--url` | 是 | 目标网页URL |
-| `--output` | 否 | 输出JSON路径，默认 /output/scraped.json |
-| `--selector` | 否 | CSS选择器，默认 body |
-| `--timeout` | 否 | 超时秒数，默认 30 |
-
-## 输出格式
-```json
-{
-  "url": "https://...",
-  "title": "页面标题",
-  "content": "提取的文本内容",
-  "tables": [["表头1", "表头2"], ["数据1", "数据2"]],
-  "links": [{"text": "链接文字", "href": "https://..."}],
-  "scraped_at": "2024-01-01T00:00:00"
-}
-```
+| `--input` | 是 | 沙箱内待解析 HTML 文件路径 |
+| `--output` | 否 | 输出 JSON 路径，默认 `/workspace/output/scraped.json` |
+| `--selector` | 否 | CSS 选择器，默认 `body` |
 
 ## 依赖
-- requests
-- beautifulsoup4
-- lxml
-
-## 注意事项
-- 仅在沙箱内执行，不影响宿主机
-- 遵守 robots.txt 规则
-- 单次请求超时30秒自动终止
-- 仅抓取公开可访问页面
+- 仅使用沙箱预装 `beautifulsoup4`（`html.parser`）与 Python 标准库，零外网访问、零运行时安装。

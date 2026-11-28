@@ -11,10 +11,21 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
+
+// KeyPrefix 强制隔离仿真 ERP 缓存键空间，严防与宿主机其他系统共享 Redis 时发生键冲突。
+const KeyPrefix = "erp_sim:"
+
+func prefixed(key string) string {
+	if strings.HasPrefix(key, KeyPrefix) {
+		return key
+	}
+	return KeyPrefix + key
+}
 
 // Cache 封装可选的 Redis 客户端与全局默认过期时间。
 // 当 Cache 为 nil 或其内部 rdb 为 nil 时，整体处于安全的旁路降级模式（读恒不中、写恒空跑）。
@@ -66,7 +77,7 @@ func (c *Cache) Get(ctx context.Context, key string, dest any) bool {
 	if !c.Enabled() {
 		return false
 	}
-	raw, err := c.rdb.Get(ctx, key).Bytes()
+	raw, err := c.rdb.Get(ctx, prefixed(key)).Bytes()
 	if err != nil {
 		return false
 	}
@@ -83,7 +94,7 @@ func (c *Cache) Set(ctx context.Context, key string, v any) {
 	if err != nil {
 		return
 	}
-	_ = c.rdb.Set(ctx, key, raw, c.ttl).Err()
+	_ = c.rdb.Set(ctx, prefixed(key), raw, c.ttl).Err()
 }
 
 // Del 批量删除一个或多个缓存键，常在业务写操作提交后调用以主动清理陈旧缓存。
@@ -92,5 +103,9 @@ func (c *Cache) Del(ctx context.Context, keys ...string) {
 	if !c.Enabled() || len(keys) == 0 {
 		return
 	}
-	_ = c.rdb.Del(ctx, keys...).Err()
+	prefixedKeys := make([]string, len(keys))
+	for i, k := range keys {
+		prefixedKeys[i] = prefixed(k)
+	}
+	_ = c.rdb.Del(ctx, prefixedKeys...).Err()
 }

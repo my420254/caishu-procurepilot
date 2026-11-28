@@ -59,7 +59,7 @@
 
 本次结果：67 项 unittest（含 19 项新增专项）及 34 项记忆测试通过。覆盖真实 LangChain 同步/异步图、DeepAgents 主 Agent 委派到子 Agent 后按需读取、三层内容进入提示的时机、用户隔离、中文路径、动态更新、分页及路径拒绝。
 
-图执行使用脚本化模型和内存 Store；本次未运行真实模型、MongoDB、Docker 的端到端组合，因此测试证明链路与边界，不证明线上技能选择准确率。
+图执行单测使用脚本化模型和内存 Store；真实模型、PostgreSQL（`PostgresKVStore` + `AsyncPostgresSaver`）与 Docker 沙箱的端到端验收统一通过 `evals/golden_e2e/` 按需分层执行。
 
 测量脚本读取本地基线标签 `baseline/pre-progressive-skills-20261009`（需保留该 Git 标签）。相同 9 个基础技能，旧技能提示片段 10,516 字符，新目录 1,476 字符，减少 85.96%。不含新增工具 schema、其他系统提示及后续正文读取；不是 Token、费用、延迟或准确率提升数据。
 

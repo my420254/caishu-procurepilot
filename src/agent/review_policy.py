@@ -76,7 +76,7 @@ def plain_lookup(text: str) -> bool:
         return False
     if len(text) > 40:
         return False
-    return re.search(r"库存|预警|有多少|查一下|查询|看看", text) is not None
+    return re.search(r"库存|预警|有多少|查一下|查询|看看|列出|查看|详情|列表|有哪些", text) is not None
 
 
 def turn_start(messages):
@@ -118,6 +118,11 @@ class ReviewPolicy:
     def rule(self, state):
         """基于确定性规则的快筛路由；能明确判定时返回 `ReviewRoute`，模糊场景返回 `None` 交由模型判断。"""
         from .harness import latest_human_text, detect_task_type, should_use_grader
+        from .ops_flags import ops_flags_manager
+
+        if ops_flags_manager.get_flags().force_disable_grader:
+            return ReviewRoute(decision="skip", reason="运行时降级开关关闭独立评审")
+
         messages = state.get("messages", [])
         text = latest_human_text(messages)
         options = self.config.get("review", {})
@@ -130,13 +135,17 @@ class ReviewPolicy:
         if options.get("strategy", "hybrid") == "rules":
             return ReviewRoute(decision="review" if should_use_grader(messages, self.config) else "skip", task_type=task, reason="兼容规则模式")
         pending = any(t.get("status") != "completed" for t in state.get("todos", []) if isinstance(t, dict))
+        # 无待办时，严格单句单一术语定义优先直接 skip（防止“什么是下单/查询是什么意思”被动作词误送审）
+        if not pending and not re.search(r"[,，;；、]|并且|以及|然后|同时|并给出", text):
+            if re.fullmatch(
+                r"(?:(?:请)?解释(?:一下)?[\w\-/]{1,12}(?:是什么(?:意思)?)?|什么是[\w\-/]{1,12}|[\w\-/]{1,12}是什么(?:意思)?)[？?。！!\s]*",
+                text,
+            ):
+                return ReviewRoute(decision="skip", reason="单一概念定义")
         if re.search(r"复核|审查|验收|下单|创建.*订单|修改.*订单|删除.*订单|入库|出库", text):
             return ReviewRoute(decision="review", task_type=task, reason="明确评审或高风险业务动作")
         if not pending and re.fullmatch(r"(?:你好|您好|嗨|hello|hi|谢谢|感谢|再见|你是谁)[！!。？?\s]*", text, re.I):
             return ReviewRoute(decision="skip", reason="独立问候或感谢")
-        # 仅匹配严格窄口径的单一概念问答（如“什么是XX”），避免以“请解释”开头的复杂指令被误放行
-        if not pending and re.fullmatch(r"(?:什么是[\w]{1,12}|[\w]{1,12}是什么)[？?。\s]*", text):
-            return ReviewRoute(decision="skip", reason="单一概念定义")
         if not pending and plain_lookup(text):
             return ReviewRoute(decision="skip", task_type="inventory", reason="单次只读查询")
         if re.search(r"查询|搜索|统计|分析|比较|对比|计算|生成|导出", text):

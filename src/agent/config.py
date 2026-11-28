@@ -91,8 +91,8 @@ def skills_store_namespace(user_id: str) -> tuple[str, str]:
 
 # ============ Agent 配置 ============
 # 防止模型死循环或过度调用工具导致资源耗尽的安全上限
-MAX_MODEL_CALLS = get_env_int("MAX_MODEL_CALLS", 50)
-MAX_TOOL_CALLS = get_env_int("MAX_TOOL_CALLS", 30)
+MAX_MODEL_CALLS = get_env_int("MAX_MODEL_CALLS", 12)
+MAX_TOOL_CALLS = get_env_int("MAX_TOOL_CALLS", 12)
 SUMMARIZATION_THRESHOLD = 0.85  # 上下文窗口占用达到 85% 时触发自动摘要
 
 # ============ 权限继承（三权分立角色工具白名单） ============
@@ -150,7 +150,35 @@ PROCUREMENT_ONLY_CUSTOM_TOOLS: frozenset[str] = frozenset({
     "request_order_info",
     "web_search",
     "web_fetch",
+    "install_skill",
 })
+
+# 任务级主从隔离（路线 B / CaMeL 防间接提示词注入）：
+# 主 Agent 物理剥离外网抓取、沙箱重报表生成与订单交易工具，强制分别下沉到
+# procurement-analyst（0 写工具）与 procurement-order（0 外网工具）子图。
+ANALYST_EXCLUSIVE_TOOLS: frozenset[str] = frozenset({
+    "web_search",
+    "web_fetch",
+    "generate_chart",
+    "generate_document",
+    "generate_table_report",
+})
+
+ORDER_SUBAGENT_EXCLUSIVE_TOOLS: frozenset[str] = frozenset({
+    "order_create",
+    "order_update",
+    "order_update_status",
+    "request_order_info",
+})
+
+SUBAGENT_EXCLUSIVE_TOOLS: frozenset[str] = (
+    ANALYST_EXCLUSIVE_TOOLS | ORDER_SUBAGENT_EXCLUSIVE_TOOLS
+)
+
+
+def filter_main_agent_tools(role_tools: list) -> list:
+    """在用户 RBAC 合法工具池之上，剔除子代理专属工具，得到主 Agent 实际挂载工具列表。"""
+    return [t for t in role_tools if getattr(t, "name", "") not in SUBAGENT_EXCLUSIVE_TOOLS]
 
 ROLE_CUSTOM_TOOL_DENYLIST: dict[str, frozenset[str]] = {
     "buyer": frozenset(),
@@ -207,4 +235,5 @@ INTERRUPT_ON_TOOLS = {
     "part_create": {"allowed_decisions": ["approve", "edit", "reject"]},
     "supplier_create": {"allowed_decisions": ["approve", "edit", "reject"]},
     "supplier_update_status": {"allowed_decisions": ["approve", "reject"]},
+    "install_skill": {"allowed_decisions": ["approve", "reject"]},
 }

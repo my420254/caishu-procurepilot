@@ -89,3 +89,16 @@ type Barrier struct {
 
 // TableName 显式指定 GORM 表名为 "barriers"，与 barrier.go 中 init() 注册的表名完全一致。
 func (Barrier) TableName() string { return "barriers" }
+
+// User 表示外部企业 ERP / SSO 员工身份主表实体，对应 PostgreSQL `users` 表。
+// 密码使用 PBKDF2-HMAC-SHA256 加盐哈希存储，仅由 erp-go 内部认证接口校验。
+type User struct {
+	ID           int64     `gorm:"primaryKey" json:"id"`
+	Username     string    `gorm:"size:64;not null;uniqueIndex" json:"username"`
+	DisplayName  string    `gorm:"size:64;not null" json:"displayName"`
+	Role         string    `gorm:"size:32;not null;index" json:"role"`
+	PasswordHash string    `gorm:"size:256;not null" json:"-"`
+	IsActive     bool      `gorm:"not null;default:true" json:"isActive"`
+	CreatedAt    time.Time `gorm:"autoCreateTime" json:"createdAt"`
+}
+

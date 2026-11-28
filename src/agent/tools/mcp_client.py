@@ -94,7 +94,5 @@ def load_mcp_tools_sync(force_refresh: bool = False) -> List[BaseTool]:
 
 def invalidate_cache():
     """清除工具缓存（MCP Server 重启后调用）"""
-    global _cached_tools, _cache_time
-    _cached_tools = None
-    _cache_time = 0
+    _tools_cache.clear()
     mcp_logger.info("MCP tools cache invalidated")

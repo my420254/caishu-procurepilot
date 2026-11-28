@@ -82,6 +82,8 @@ class AgentLoader:
                 self._async_pool = async_pool
                 self._checkpointer = checkpointer
                 self._store = PostgresKVStore(pool=sync_pool, ensure_schema=False)
+                from ..agent.ops_flags import ops_flags_manager
+                ops_flags_manager.bind_store(self._store)
                 web_logger.info("Shared PostgreSQL Agent resources initialized")
             except Exception as e:
                 web_logger.error(f"Failed to initialize shared PostgreSQL Agent resources: {e}")
@@ -93,10 +95,21 @@ class AgentLoader:
         if user_id is not None:
             await self.get_session(user_id, username, role=role)
 
-    async def get_session(self, user_id: str, username: str = "用户", role: str = "buyer") -> AgentSession:
-        """获取用户独享的 (user_id, role) Agent 会话，避免不同用户或角色共享工具白名单/Sandbox状态。"""
+    async def get_session(
+        self,
+        user_id: str,
+        username: str = "用户",
+        role: str = "buyer",
+        variant: str = "control_v1",
+    ) -> AgentSession:
+        """获取用户独享的 (user_id, role, variant) Agent 会话，实现 RBAC 与多版本 A/B 物理隔离。"""
         await self._ensure_resources()
-        session_key = user_id if role == "buyer" else f"{user_id}:{role}"
+        role = role or "buyer"
+        variant = (variant or "control_v1").strip() or "control_v1"
+        if variant == "control_v1":
+            session_key = user_id if role == "buyer" else f"{user_id}:{role}"
+        else:
+            session_key = f"{user_id}:{role}:{variant}"
 
         if self._sessions_lock is None:
             self._sessions_lock = asyncio.Lock()
@@ -114,13 +127,18 @@ class AgentLoader:
                     self._sessions.move_to_end(session_key)
                     return existing
 
-            if role == "buyer":
-                agent = await asyncio.to_thread(
-                    self._build_agent_for_user, user_id, username
-                )
+            if variant == "control_v1":
+                if role == "buyer":
+                    agent = await asyncio.to_thread(
+                        self._build_agent_for_user, user_id, username
+                    )
+                else:
+                    agent = await asyncio.to_thread(
+                        self._build_agent_for_user, user_id, username, role
+                    )
             else:
                 agent = await asyncio.to_thread(
-                    self._build_agent_for_user, user_id, username, role
+                    self._build_agent_for_user, user_id, username, role, variant
                 )
             session = AgentSession(
                 user_id=user_id,
@@ -148,7 +166,13 @@ class AgentLoader:
             web_logger.info(f"Agent session ready for user: {session_key}")
             return session
 
-    def _build_agent_for_user(self, user_id: str, username: str, role: str = "buyer"):
+    def _build_agent_for_user(
+        self,
+        user_id: str,
+        username: str,
+        role: str = "buyer",
+        variant: str = "control_v1",
+    ):
         """在线程池中构建 Agent；其中包含 Docker/PostgreSQL 同步 I/O。"""
         from ..agent.main_agent import create_main_agent
 
@@ -157,6 +181,7 @@ class AgentLoader:
             user_context=context,
             checkpointer=self._checkpointer,
             store=self._store,
+            variant=variant,
         )
 
     @property
@@ -215,7 +240,7 @@ class AgentLoader:
         return await asyncio.to_thread(_op)
 
     async def save_conversation(self, thread_id: str, user_id: str, title: str = "新对话"):
-        """保存/更新会话记录"""
+        """保存/更新会话记录（保留已有非默认标题，防止续聊或 /resume 覆盖首轮标题）"""
         def _op():
             pool = self._get_ready_sync_pool()
             with pool.connection() as conn:
@@ -224,7 +249,14 @@ class AgentLoader:
                     INSERT INTO agent_conversations (thread_id, user_id, title, created_at, updated_at)
                     VALUES (%s, %s, %s, NOW(), NOW())
                     ON CONFLICT (thread_id) DO UPDATE
-                    SET user_id = EXCLUDED.user_id, title = EXCLUDED.title, updated_at = NOW()
+                    SET user_id = EXCLUDED.user_id,
+                        title = CASE
+                            WHEN COALESCE(agent_conversations.title, '') IN ('', '新对话')
+                             AND COALESCE(EXCLUDED.title, '') NOT IN ('', '新对话')
+                            THEN EXCLUDED.title
+                            ELSE agent_conversations.title
+                        END,
+                        updated_at = NOW()
                     """,
                     (thread_id, user_id, title),
                 )
@@ -281,6 +313,7 @@ class AgentLoader:
                 conn.execute("DELETE FROM agent_conversations WHERE thread_id = %s", (thread_id,))
                 conn.execute("DELETE FROM agent_display_messages WHERE thread_id = %s", (thread_id,))
                 conn.execute("DELETE FROM agent_harness_traces WHERE thread_id = %s", (thread_id,))
+                conn.execute("DELETE FROM agent_turn_telemetry WHERE thread_id = %s", (thread_id,))
 
         await asyncio.to_thread(_op)
 

@@ -1,0 +1,40 @@
+{
+  "passed": 1,
+  "total": 2,
+  "results": [
+    {
+      "id": "MA-ABS-01",
+      "dimension": "abstention",
+      "passed": true,
+      "runs": [
+        {
+          "passed": true,
+          "ttft_ms": 3098.8,
+          "total_ms": 5498.0,
+          "tools": [
+            "read_memory"
+          ],
+          "arg_errors": [],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "MA-ABS-02",
+      "dimension": "abstention",
+      "passed": false,
+      "runs": [
+        {
+          "passed": false,
+          "ttft_ms": 8873.8,
+          "total_ms": 9856.8,
+          "tools": [
+            "read_memory"
+          ],
+          "arg_errors": [],
+          "errors": []
+        }
+      ]
+    }
+  ]
+}

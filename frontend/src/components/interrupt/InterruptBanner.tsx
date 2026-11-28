@@ -8,13 +8,15 @@ interface Props {
   data: InterruptData;
   onSupplement: (text: string) => void;
   onApprove: () => void;
-  onReject: () => void;
+  onEdit?: (editedArgs: Record<string, unknown>, toolName: string) => void;
+  onReject: (reason?: string) => void;
 }
 
 export default function InterruptBanner({
   data,
   onSupplement,
   onApprove,
+  onEdit,
   onReject,
 }: Props) {
   if (data.interrupt_type === "order_info_supplement") {
@@ -22,7 +24,14 @@ export default function InterruptBanner({
   }
 
   if (data.interrupt_type === "hitl_approval") {
-    return <ApprovalCard data={data} onApprove={onApprove} onReject={onReject} />;
+    return (
+      <ApprovalCard
+        data={data}
+        onApprove={onApprove}
+        onEdit={onEdit}
+        onReject={onReject}
+      />
+    );
   }
 
   return null;

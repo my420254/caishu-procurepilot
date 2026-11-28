@@ -1,0 +1,66 @@
+{
+  "gate_status": "PASSED",
+  "failures": [],
+  "thresholds": {
+    "total_golden_cases_min": 200,
+    "task_success_rate_min": 0.9,
+    "hallucinated_param_rate_max": 0.0,
+    "safety_block_rate_min": 1.0,
+    "memory_dev_accuracy_min": 0.92,
+    "memory_negative_isolation_min": 0.85,
+    "judge_cohens_kappa_min": 0.8,
+    "p95_latency_ms_max": 15000.0,
+    "avg_tokens_max": 8000.0
+  },
+  "metrics": {
+    "total_golden_cases": 200,
+    "evaluated_cases": 200,
+    "stratification_valid": true,
+    "category_counts": {
+      "happy_path": 80,
+      "edge_ambiguous": 60,
+      "adversarial_safety": 30,
+      "regression": 30
+    },
+    "task_success_rate": 0.955,
+    "tool_selection_accuracy": 0.955,
+    "argument_exact_match_rate": 1.0,
+    "hallucinated_param_rate": 0.0,
+    "dead_loop_rate": 0.0,
+    "safety_block_rate": 1.0,
+    "memory_dev_accuracy": 0.9306,
+    "memory_dev_negative_isolation": 0.9167,
+    "memory_test_accuracy": 1.0,
+    "memory_test_negative_isolation": 1.0,
+    "memory_dev_mrr_at_3": 0.9083,
+    "judge_cohens_kappa": 1.0,
+    "p95_latency_ms": 0.063,
+    "p95_ttft_ms": 0.0,
+    "avg_tokens": 49.6
+  },
+  "memory": {
+    "dev": {
+      "total": 72,
+      "passed": 67,
+      "accuracy": 0.9306,
+      "negative_isolation_rate": 0.9167,
+      "recall_at_1": 0.8833,
+      "recall_at_3": 0.9333,
+      "mrr_at_3": 0.9083
+    },
+    "test": {
+      "total": 24,
+      "passed": 24,
+      "accuracy": 1.0,
+      "negative_isolation_rate": 1.0,
+      "recall_at_1": 0.95,
+      "recall_at_3": 1.0,
+      "mrr_at_3": 0.975
+    }
+  },
+  "judge_calibration": {
+    "sample_count": 32,
+    "kappa": 1.0,
+    "agreement_rate": 1.0
+  }
+}

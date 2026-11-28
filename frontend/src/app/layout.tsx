@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "智能采购助手 - ERP Agent",
-  description: "基于 Harness Engineering 架构的智能采购助手",
+  title: "采枢 CaiShu · 企业级 AI 采购副驾驶",
+  description: "挂载于金蝶/用友等企业既有 ERP 之上的智能采购协同工作台（ProcurePilot）",
 };
 
 export default function RootLayout({

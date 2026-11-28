@@ -64,9 +64,15 @@ func main() {
 		logger.Error("erp.db.seed_failed", "err", err)
 		os.Exit(1)
 	}
+	if strings.ToLower(strings.TrimSpace(os.Getenv("ERP_MINIMAL_SEED"))) != "true" {
+		if err := erp.SeedExtendedDemo(db); err != nil {
+			logger.Error("erp.db.seed_extended_failed", "err", err)
+			os.Exit(1)
+		}
+	}
 
-	// 4. 探测可选 Redis 旁路缓存：300ms 内未连通会自动退化为全穿透模式，保证主服务仍可正常提供读写。
-	c := cache.Try(env("REDIS_ADDR", "127.0.0.1:6379"))
+	// 4. 探测可选 Redis 旁路缓存：默认不连接任何 Redis（严防触碰宿主机其它服务）；仅显式配置 REDIS_ADDR 时启用，300ms 内未连通自动退化为全穿透模式。
+	c := cache.Try(env("REDIS_ADDR", ""))
 	defer c.Close()
 	if c.Enabled() {
 		logger.Info("erp.redis.enabled")

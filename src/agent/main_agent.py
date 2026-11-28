@@ -138,6 +138,7 @@ def create_main_agent(
     user_context: Optional[ProcurementContext] = None,
     checkpointer=None,
     store=None,
+    variant: str = "control_v1",
 ):
     """
     创建主 Agent 实例
@@ -179,7 +180,9 @@ def create_main_agent(
 
         raw_sandbox = sandbox_manager.get_sandbox(user_context.user_id)
         sandbox_backend = SandboxBackendProxy(raw_sandbox)
-        bootstrap_sandbox(sandbox_backend)
+        if not getattr(raw_sandbox, "_bootstrapped", False):
+            bootstrap_sandbox(sandbox_backend)
+            setattr(raw_sandbox, "_bootstrapped", True)
         sandbox_manager_instance = sandbox_manager
         managed_sandbox = True
         # 注册的是稳定 Proxy，而不是会在重建后失效的原始 Docker 连接。
@@ -243,7 +246,11 @@ def create_main_agent(
     all_tools = mcp_tools + custom_tools
 
     # 按登录用户 JWT 角色执行权限继承与工具白名单物理裁剪
-    from .config import allowed_builtin_skills_for_role, filter_tools_for_role
+    from .config import (
+        allowed_builtin_skills_for_role,
+        filter_main_agent_tools,
+        filter_tools_for_role,
+    )
 
     # 提示词三层渐进披露独立于沙箱容器物理文件同步，支持中文路径且不占用多余上下文。
     from .progressive_skills import (
@@ -259,38 +266,51 @@ def create_main_agent(
     skill_read_tools = skill_catalog.tools()
     all_tools.extend(skill_read_tools)
 
-    all_tools = filter_tools_for_role(all_tools, user_context.role)
+    role_tools = filter_tools_for_role(all_tools, user_context.role)
+    main_tools = filter_main_agent_tools(role_tools)
 
     agent_logger.info(
         f"Tools loaded for role={user_context.role}: {len(mcp_tools)} MCP raw -> "
-        f"{len(all_tools)} filtered total"
+        f"{len(role_tools)} role-scoped -> {len(main_tools)} main-agent"
     )
 
     # ===== 4. 加载子Agent配置 =====
     from .subagents.loader import load_subagent_configs, resolve_subagent_tools, get_delegation_context_prompt
     subagent_configs = load_subagent_configs()
-    subagents = resolve_subagent_tools(subagent_configs, all_tools)
+    subagents = resolve_subagent_tools(subagent_configs, role_tools, role=user_context.role)
     attach_to_subagents(subagents, skill_catalog, skill_read_tools)
-    # 生成委派上下文协议（注入主 Agent 提示词）
-    delegation_prompt = get_delegation_context_prompt(subagent_configs)
+    # 仅向主 Agent 注入当前角色实际激活的子代理委派协议
+    active_subagent_names = {s["name"] for s in subagents}
+    active_configs = [c for c in subagent_configs if c.get("name") in active_subagent_names]
+    delegation_prompt = get_delegation_context_prompt(active_configs)
 
     # ===== 5. 组装中间件栈 =====
     # 自定义中间件
     from .middlewares.sandbox_health import SandboxHealthMiddleware
-    from .middlewares.context_injection import ContextInjectionMiddleware
     from .middlewares.skills_sync import SkillsSyncMiddleware
     from .middlewares.user_skills_restore import UserSkillsRestoreMiddleware
     from .middlewares.memory_update import MemoryUpdateMiddleware
     from .middlewares.memory_consolidation import MemoryConsolidationMiddleware
     from .middlewares.warm_memory import WarmMemoryMiddleware, WARM_MEMORY_SLOT
-    from .middlewares.sandbox_breaker import SandboxCircuitBreakerMiddleware
     from .middlewares.stock_idempotency import WriteIdempotencyMiddleware
+    from .middlewares.tool_loop_guard import ToolLoopGuardMiddleware
+    from .middlewares.shadow_write_shield import ShadowWriteShieldMiddleware
     # Harness 阶段状态机 + 评审器（真 Harness 架构核心）
     from .harness import HarnessPhaseMiddleware, load_harness_config
     from .middlewares.review_gate import ReviewExecutionGate, SafeRubricMiddleware
 
-    # 读取 Harness DSL 配置中的评审迭代上限
+    # 读取 Harness DSL 配置中的评审迭代上限，并应用当前 Variant 策略覆盖
+    from .variants import get_variant_spec
+    variant_spec = get_variant_spec(variant)
     _harness_config = load_harness_config()
+    if isinstance(_harness_config, dict):
+        _harness_config = {**_harness_config, "review": dict(_harness_config.get("review") or {})}
+        if variant_spec.review_mode_override is not None:
+            _harness_config["review"]["mode"] = variant_spec.review_mode_override
+        if variant_spec.review_strategy_override is not None:
+            _harness_config["review"]["strategy"] = variant_spec.review_strategy_override
+        if variant_spec.max_review_iterations is not None:
+            _harness_config["review"]["max_iterations"] = variant_spec.max_review_iterations
     _review_cfg = _harness_config.get("review", {}) if isinstance(_harness_config, dict) else {}
     _review_max_iterations = _review_cfg.get("max_iterations", 3)
     from .jev_router import build_review_router
@@ -307,6 +327,8 @@ def create_main_agent(
         skills_dir=SKILLS_DIR,
         sandbox_backend=sandbox_backend if managed_sandbox else None,
     )
+    if managed_sandbox:
+        skills_sync_middleware.prime_from_local()
     user_skills_restore_middleware = UserSkillsRestoreMiddleware(
         store=store,
         user_id=user_context.user_id,
@@ -322,8 +344,11 @@ def create_main_agent(
         user_skills_restore_middleware.restore_now()
 
     middlewares = [
+        # 影子流量写操作零副作用屏障（正常流量零开销，仅在 shadow_execution_context 内物理短路写工具）
+        ShadowWriteShieldMiddleware(),
         # 写操作重试复用同一次工具调用 id，并透传当前用户身份用于 SoD 校验。
         WriteIdempotencyMiddleware(),
+        ToolLoopGuardMiddleware(),
         # --- 自定义中间件（执行顺序 1→7）---
         SandboxHealthMiddleware(
             sandbox_manager=sandbox_manager_instance,
@@ -333,14 +358,12 @@ def create_main_agent(
             check_interval=SANDBOX_HEALTH_CHECK_INTERVAL_SECONDS,
         ),                                                            # 1. 沙箱健康检查 + 重建
         HarnessPhaseMiddleware(router_model=router_llm),               # 2. 混合路由 + rubric 注入
-        ContextInjectionMiddleware(user_context=user_context),        # 3. 用户上下文注入
         WarmMemoryMiddleware(store=store, user_id=user_context.user_id),
         ProgressiveSkillsMiddleware(skill_catalog),
-        skills_sync_middleware,                                       # 4. 基础 Skills 同步
-        user_skills_restore_middleware,                               # 5. 用户 Skills 恢复
-        MemoryUpdateMiddleware(store=store, user_id=user_context.user_id),      # 6. 偏好提取（WARM）
-        MemoryConsolidationMiddleware(store=store, user_id=user_context.user_id),   # 7.5 情节归档 + 遗忘（COLD）
-        SandboxCircuitBreakerMiddleware(failure_threshold=3, recovery_timeout=60),  # 8. 熔断器
+        skills_sync_middleware,                                       # 3. 基础 Skills 同步
+        user_skills_restore_middleware,                               # 4. 用户 Skills 恢复
+        MemoryUpdateMiddleware(store=store, user_id=user_context.user_id),      # 5. 偏好提取（WARM）
+        MemoryConsolidationMiddleware(store=store, user_id=user_context.user_id),   # 6. 情节归档 + 遗忘（COLD）
         # --- Harness 评审器（RubricMiddleware）---
         # 收到 rubric 后，grader 子Agent 结构化产出 satisfied/needs_revision/failed，
         # needs_revision 时自动打回模型重做，形成真实 Review 回路（非 prompt 软约束）
@@ -365,28 +388,39 @@ def create_main_agent(
         system_prompt += delegation_prompt
 
     # ===== 6.5 仅注入动态目录占位符，正文/资源由只读工具按需返回 =====
+    if variant_spec.prompt_append:
+        system_prompt += variant_spec.prompt_append
     system_prompt += "\n" + SLOT
 
     # ===== 7. 创建 Agent =====
     # 自定义渐进披露支持中文路径；不再把全部 SKILL.md 放入系统提示。
     # skills=None 防止框架与本项目双重加载；文件仍由原同步/恢复中间件准备。
+    main_tool_names = {getattr(t, "name", "") for t in main_tools}
+    main_interrupt_on = {
+        k: v for k, v in INTERRUPT_ON_TOOLS.items() if k in main_tool_names
+    } or None
+
     agent = create_deep_agent(
         model=llm,
-        tools=all_tools,
+        tools=main_tools,
         system_prompt=system_prompt,
         middleware=middlewares,
         subagents=subagents if subagents else None,
         skills=None,
-        memory=[str(MEMORY_DIR / "AGENTS.md")],
+        memory=None,
         backend=composite_backend,
-        interrupt_on=INTERRUPT_ON_TOOLS,
+        interrupt_on=main_interrupt_on,
         checkpointer=checkpointer,
         store=store,
         name="procurement-main-agent",
     )
 
+    try:
+        setattr(agent, "_caishu_variant", variant_spec.name)
+    except Exception:
+        pass
     agent_logger.info(
-        f"Main agent created: {len(all_tools)} tools, "
+        f"Main agent created (variant={variant_spec.name}): {len(main_tools)} main tools, "
         f"{len(subagents)} subagents, {len(middlewares)} middlewares"
     )
     return agent

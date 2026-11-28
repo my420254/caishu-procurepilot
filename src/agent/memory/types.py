@@ -70,6 +70,8 @@ class MemoryItem:
     last_accessed_at: str = ""
     access_count: int = 0
     ttl_days: Optional[int] = None
+    embedding: Optional[List[float]] = None
+    embedding_model: str = ""
 
     def __post_init__(self) -> None:
         stamp = now_iso()
@@ -108,6 +110,8 @@ class MemoryItem:
             "last_accessed_at": self.last_accessed_at,
             "access_count": self.access_count,
             "ttl_days": self.ttl_days,
+            "embedding": list(self.embedding) if self.embedding is not None else None,
+            "embedding_model": self.embedding_model,
         }
 
     @classmethod
@@ -156,6 +160,12 @@ class MemoryItem:
             last_accessed_at=str(data.get("last_accessed_at") or ""),
             access_count=access_count,
             ttl_days=ttl,
+            embedding=(
+                [float(x) for x in data["embedding"]]
+                if isinstance(data.get("embedding"), list) and data["embedding"]
+                else None
+            ),
+            embedding_model=str(data.get("embedding_model") or ""),
         )
 
     # ---------- 生命周期 ----------

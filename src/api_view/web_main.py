@@ -11,18 +11,23 @@ from pathlib import Path
 # 确保项目根目录在 path 中
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import BaseModel
 
+from .agent_loader import agent_loader
 from .api.chat import router as chat_router
 from .api.history import router as history_router
-from .auth import UserIdentity, get_auth_secret, get_current_user, is_auth_required, verify_access_token
+from .api.ops import router as ops_router
+from .auth import UserIdentity, create_access_token, get_auth_secret, get_current_user, is_auth_required, verify_access_token
 from .rate_limit import WEB_REQUESTS_TOTAL, web_rate_limiter
-from .web_config import close_pg_pool
+from .web_config import close_pg_pool, validate_production_env
 from ..agent.backends.sandbox_manager import sandbox_manager
-from ..agent.config import SANDBOX_MAINTENANCE_INTERVAL_SECONDS
+from ..agent.config import SANDBOX_MAINTENANCE_INTERVAL_SECONDS, SANDBOX_WARM_POOL_SIZE
+from ..agent.env_utils import get_env
 from ..agent.log_utils import web_logger
 
 
@@ -80,21 +85,124 @@ async def _sandbox_maintenance(stop_event: asyncio.Event) -> None:
             pass
 
 
+async def prewarm_runtime() -> dict:
+    """启动预热 PG 连接池、FastMCP 23 工具缓存与沙箱预热池，压低首轮请求 TTFT。"""
+    import time
+
+    enabled = str(os.getenv("ENABLE_STARTUP_PREWARM", "true") or "true").strip().lower() not in {"0", "false", "no"}
+    if not enabled:
+        return {"skipped": True, "pg_initialized": False, "mcp_tools_cached": 0, "warm_pool_checked": False}
+
+    t0 = time.perf_counter()
+    report = {"skipped": False, "pg_initialized": False, "mcp_tools_cached": 0, "warm_pool_checked": False}
+
+    try:
+        await agent_loader.initialize()
+        report["pg_initialized"] = True
+    except Exception as exc:
+        web_logger.warning(f"Startup prewarm PG initialize skipped/failed: {exc}")
+
+    try:
+        from ..agent.tools.mcp_client import load_mcp_tools
+
+        tools = await load_mcp_tools()
+        report["mcp_tools_cached"] = len(tools or [])
+    except Exception as exc:
+        web_logger.warning(f"Startup prewarm MCP tools skipped/failed: {exc}")
+
+    if SANDBOX_WARM_POOL_SIZE > 0:
+        try:
+            await asyncio.to_thread(sandbox_manager.ensure_warm_pool)
+            report["warm_pool_checked"] = True
+        except Exception as exc:
+            web_logger.warning(f"Startup prewarm warm pool skipped/failed: {exc}")
+
+    web_logger.info(
+        f"Startup prewarm finished in {(time.perf_counter() - t0) * 1000:.1f}ms: {report}"
+    )
+    return report
+
+
+class GracefulDrainTracker:
+    """滚动更新优雅停机排空追踪器：先将 /readyz 置为 503 摘流，再等待在途 SSE 流自然结束。"""
+
+    def __init__(self) -> None:
+        self._draining = False
+        self._active = 0
+        self._drained_event: asyncio.Event | None = None
+
+    @property
+    def is_draining(self) -> bool:
+        return self._draining
+
+    @property
+    def active_streams(self) -> int:
+        return self._active
+
+    def _get_event(self) -> asyncio.Event:
+        if self._drained_event is None:
+            self._drained_event = asyncio.Event()
+            if self._active == 0:
+                self._drained_event.set()
+        return self._drained_event
+
+    def enter(self) -> None:
+        self._active += 1
+        if self._drained_event is not None:
+            self._drained_event.clear()
+
+    def exit(self) -> None:
+        if self._active > 0:
+            self._active -= 1
+        if self._active == 0 and self._drained_event is not None:
+            self._drained_event.set()
+
+    def begin_drain(self) -> None:
+        self._draining = True
+        ev = self._get_event()
+        if self._active == 0:
+            ev.set()
+
+    def reset(self) -> None:
+        self._draining = False
+        self._active = 0
+        self._drained_event = None
+
+    async def wait_drained(self, timeout: float = 15.0) -> bool:
+        if self._active == 0:
+            return True
+        ev = self._get_event()
+        try:
+            await asyncio.wait_for(ev.wait(), timeout=max(0.01, float(timeout)))
+            return True
+        except TimeoutError:
+            return False
+
+
+drain_tracker = GracefulDrainTracker()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
-    web_logger.info("Starting ERP Agent Web Server...")
+    app_env = validate_production_env()
+    web_logger.info(f"Starting CaiShu (ProcurePilot) Web Server (APP_ENV={app_env})...")
+    drain_tracker.reset()
     stop_event = asyncio.Event()
     maintenance_task = None
     try:
-        # 预热失败不阻止 Web 服务启动；首个请求将按需创建托管 Docker 沙箱（不可用时 Fail-Closed）。
-        await asyncio.to_thread(sandbox_manager.ensure_warm_pool)
+        await prewarm_runtime()
         maintenance_task = asyncio.create_task(
             _sandbox_maintenance(stop_event), name="sandbox-maintenance"
         )
         yield
     finally:
-        web_logger.info("Shutting down ERP Agent Web Server...")
+        web_logger.info("Shutting down CaiShu Web Server: draining active SSE streams...")
+        drain_tracker.begin_drain()
+        drain_timeout = float(os.getenv("GRACEFUL_SHUTDOWN_TIMEOUT_SECONDS", "15") or "15")
+        drained = await drain_tracker.wait_drained(timeout=drain_timeout)
+        if not drained:
+            web_logger.warning(f"Graceful drain timed out with {drain_tracker.active_streams} active streams")
         stop_event.set()
         if maintenance_task is not None:
             maintenance_task.cancel()
@@ -107,9 +215,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="DeepAgent 智能采购助手",
-    description="试验台公开备件采购助手 API。采购服务为 Go，目录为市售减速机、伺服和编码器。",
-    version="1.1.0",
+    title="采枢 CaiShu (ProcurePilot) — 企业级 AI 采购副驾驶 API",
+    description="挂载于金蝶/用友等外部 ERP（本地由 erp-go 提供标准仿真靶机）之前的智能采购协同 API。",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -128,6 +236,12 @@ async def stream_admission_and_metrics_middleware(request: Request, call_next):
     """入口租户限流、全局流式并发准入与 Prometheus 请求计数。"""
     path = request.url.path
     if _is_rate_limited_stream_path(request.method, path):
+        if drain_tracker.is_draining:
+            WEB_REQUESTS_TOTAL.labels(method=request.method, path=path, status="503").inc()
+            return JSONResponse(
+                {"detail": "服务正在滚动更新排空中，请稍后重试", "reason": "server_draining"},
+                status_code=503,
+            )
         rate_key = _extract_rate_limit_key(request)
         admitted, reason = await web_rate_limiter.acquire(rate_key)
         if not admitted:
@@ -140,9 +254,11 @@ async def stream_admission_and_metrics_middleware(request: Request, call_next):
                 status_code=status_code,
             )
 
+        drain_tracker.enter()
         try:
             response = await call_next(request)
         except BaseException:
+            drain_tracker.exit()
             await web_rate_limiter.release()
             WEB_REQUESTS_TOTAL.labels(method=request.method, path=path, status="500").inc()
             raise
@@ -158,11 +274,13 @@ async def stream_admission_and_metrics_middleware(request: Request, call_next):
                     async for chunk in body_iterator:
                         yield chunk
                 finally:
+                    drain_tracker.exit()
                     await web_rate_limiter.release()
 
             response.body_iterator = _guarded_body_iterator()
             return response
 
+        drain_tracker.exit()
         await web_rate_limiter.release()
         return response
 
@@ -176,10 +294,59 @@ async def stream_admission_and_metrics_middleware(request: Request, call_next):
 # 注册路由
 app.include_router(chat_router)
 app.include_router(history_router)
+app.include_router(ops_router)
 
 # 文件下载目录（图表等生成文件）
 DOWNLOAD_DIR = Path(__file__).resolve().parent.parent / "download"
 DOWNLOAD_DIR.mkdir(exist_ok=True)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/auth/login")
+async def auth_login(payload: LoginRequest):
+    """通过外部 ERP 认证接口核验员工身份并签发标准 HS256 JWT（严禁跨 Schema 直查 ERP 库）。"""
+    username = payload.username.strip()
+    if not username or not payload.password:
+        raise HTTPException(status_code=400, detail="用户名和密码不能为空")
+    secret = get_auth_secret()
+    if not secret:
+        raise HTTPException(status_code=503, detail="WEB_AUTH_SECRET_UNCONFIGURED")
+
+    erp_base = get_env("ERP_BASE_URL", "http://127.0.0.1:8081").strip() or "http://127.0.0.1:8081"
+    erp_url = f"{erp_base.rstrip('/')}/api/auth/login"
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(erp_url, json={"username": username, "password": payload.password})
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"外部 ERP 认证服务不可达: {exc}") from exc
+
+    body = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    biz_code = body.get("code", resp.status_code)
+    if resp.status_code == 401 or biz_code == 401:
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+    if resp.status_code == 403 or biz_code == 403:
+        raise HTTPException(status_code=403, detail="账号已被停用")
+    if resp.status_code != 200 or biz_code != 200:
+        raise HTTPException(status_code=502, detail=f"外部 ERP 认证异常 ({resp.status_code}/{biz_code})")
+
+    user_data = body.get("data")
+    if not isinstance(user_data, dict) or not user_data.get("userId") or not user_data.get("role"):
+        raise HTTPException(status_code=502, detail="外部 ERP 认证返回载荷缺失关键身份字段")
+
+    user_id = str(user_data["userId"]).strip()
+    display_name = str(user_data.get("username") or user_id).strip()
+    role = str(user_data["role"]).strip()
+
+    token = create_access_token(user_id=user_id, username=display_name, role=role, secret=secret, ttl_seconds=86400)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {"user_id": user_id, "username": display_name, "role": role},
+    }
 
 
 @app.get("/api/auth/me")
@@ -193,8 +360,9 @@ async def download_file(
     filename: str,
     user: UserIdentity = Depends(get_current_user),
 ):
-    """提供生成文件（图表PNG等）的安全 HTTP 下载（需鉴权并严格阻断路径穿越）。"""
-    del user
+    """提供生成文件（图表PNG等）的安全 HTTP 下载（需鉴权、按租户子目录隔离并严格阻断路径穿越）。"""
+    import re
+
     if (
         not filename
         or "/" in filename
@@ -204,14 +372,28 @@ async def download_file(
     ):
         raise HTTPException(status_code=400, detail="非法文件名")
 
+    safe_uid = re.sub(r"[^A-Za-z0-9_.-]", "_", str(user.user_id or "default_user").strip()) or "default_user"
     base_dir = DOWNLOAD_DIR.resolve()
-    candidate = DOWNLOAD_DIR / filename
-    resolved_target = candidate.resolve()
-    if not resolved_target.is_relative_to(base_dir):
-        raise HTTPException(status_code=403, detail="禁止越界访问文件")
+    tenant_dir = (DOWNLOAD_DIR / safe_uid).resolve()
 
-    if not resolved_target.exists() or not resolved_target.is_file():
-        raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
+    # 优先读取当前登录用户专属隔离目录；仅当用户目录不存在时，兼容根目录下静态普通文件（非软链接逃逸）
+    tenant_candidate = (tenant_dir / filename).resolve()
+    if not tenant_candidate.is_relative_to(tenant_dir):
+        raise HTTPException(status_code=403, detail="禁止越界访问文件")
+    if tenant_candidate.exists() and tenant_candidate.is_file():
+        resolved_target = tenant_candidate
+    else:
+        owner_marker = DOWNLOAD_DIR / f".{filename}.owner"
+        if owner_marker.exists():
+            owner_uid = owner_marker.read_text(encoding="utf-8").strip()
+            if owner_uid and owner_uid != safe_uid and user.role != "admin":
+                raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
+        root_candidate = (DOWNLOAD_DIR / filename).resolve()
+        if not root_candidate.is_relative_to(base_dir):
+            raise HTTPException(status_code=403, detail="禁止越界访问文件")
+        if not root_candidate.exists() or not root_candidate.is_file():
+            raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
+        resolved_target = root_candidate
 
     return FileResponse(
         path=str(resolved_target),
@@ -222,7 +404,7 @@ async def download_file(
 
 @app.get("/")
 async def root():
-    return {"message": "DeepAgent 智能采购助手 API", "version": "1.1.0"}
+    return {"message": "采枢 CaiShu (ProcurePilot) — 企业级 AI 采购副驾驶 API", "version": "1.2.0"}
 
 
 @app.get("/healthz")
@@ -232,6 +414,11 @@ async def healthz():
 
 @app.get("/readyz")
 async def readyz():
+    if drain_tracker.is_draining:
+        return JSONResponse(
+            {"status": "draining", "active_streams": drain_tracker.active_streams},
+            status_code=503,
+        )
     if is_auth_required() and not get_auth_secret():
         return JSONResponse(
             {"status": "not_ready", "reason": "WEB_AUTH_SECRET_UNCONFIGURED"},

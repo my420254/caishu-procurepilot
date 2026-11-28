@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChatMessage, InterruptData, TodoItem } from "@/lib/types";
+import { ChatMessage, InterruptData, RoleType, TodoItem } from "@/lib/types";
 import MessageList from "./MessageList";
 import WelcomeScreen from "./WelcomeScreen";
 import InputBar from "./InputBar";
@@ -12,6 +12,7 @@ import ToolCallToggle from "@/components/common/ToolCallToggle";
 import InterruptBanner from "@/components/interrupt/InterruptBanner";
 
 interface Props {
+  threadId?: string | null;
   messages: ChatMessage[];
   streaming: boolean;
   thinking: boolean;
@@ -22,13 +23,16 @@ interface Props {
   pendingQueue: string[];
   phase: string;
   phaseLabel: string;
+  userRole?: RoleType;
   onSend: (msg: string) => void;
   onSupplement: (text: string) => void;
   onApprove: () => void;
-  onReject: () => void;
+  onEdit?: (editedArgs: Record<string, unknown>, toolName: string) => void;
+  onReject: (reason?: string) => void;
 }
 
 export default function ChatArea({
+  threadId,
   messages,
   streaming,
   thinking,
@@ -39,9 +43,11 @@ export default function ChatArea({
   pendingQueue,
   phase,
   phaseLabel,
+  userRole,
   onSend,
   onSupplement,
   onApprove,
+  onEdit,
   onReject,
 }: Props) {
   const [showToolCalls, setShowToolCalls] = useState(true);
@@ -52,7 +58,7 @@ export default function ChatArea({
       {/* 顶部工具栏 */}
       {hasMessages && (
         <div className="flex items-center justify-between px-6 py-2 border-b border-gray-100 bg-white/80 backdrop-blur-sm">
-          <span className="text-xs text-gray-400">DeepAgent 智能助手</span>
+          <span className="text-xs text-gray-500 font-medium">采枢 CaiShu · AI 采购副驾驶</span>
           <div className="flex items-center gap-2">
             <ToolCallToggle show={showToolCalls} onToggle={setShowToolCalls} />
           </div>
@@ -68,12 +74,13 @@ export default function ChatArea({
       {/* 消息区域 / 欢迎页 */}
       {hasMessages ? (
         <MessageList
+          threadId={threadId}
           messages={messages}
           streaming={streaming}
           showToolCalls={showToolCalls}
         />
       ) : (
-        <WelcomeScreen onPromptClick={onSend} />
+        <WelcomeScreen role={userRole} onPromptClick={onSend} />
       )}
 
       {/* 深度思考动画 */}
@@ -85,6 +92,7 @@ export default function ChatArea({
           data={interruptData}
           onSupplement={onSupplement}
           onApprove={onApprove}
+          onEdit={onEdit}
           onReject={onReject}
         />
       )}

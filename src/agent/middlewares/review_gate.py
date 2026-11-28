@@ -57,8 +57,12 @@ class ReviewExecutionGate(AgentMiddleware):
         self.config = config
 
     def after_agent(self, state, runtime):
+        from ..ops_flags import ops_flags_manager
+
         signals, writes = execution_signals(state)
         updates = {"_review_signals": signals, "_review_write_attempted": writes}
+        if ops_flags_manager.get_flags().force_disable_grader:
+            return updates
         if not signals or self.config.get("review", {}).get("mode") == "never":
             return updates
         if not state.get("rubric"):

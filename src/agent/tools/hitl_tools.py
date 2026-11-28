@@ -24,15 +24,42 @@ ORDER_REQUIRED_FIELDS = ["orderNumber", "orderDetail"]
 ORDER_DETAIL_REQUIRED_FIELDS = ["partId", "quantity", "unitPrice"]
 
 
+def normalize_order_data(data: dict) -> dict:
+    """双向兼容 order_create 强类型下划线字段与旧版驼峰字段（不破坏既有调用方）。"""
+    if not isinstance(data, dict):
+        return {}
+    norm = dict(data)
+    if "orderNumber" not in norm and norm.get("order_number"):
+        norm["orderNumber"] = norm["order_number"]
+    if "orderDetail" not in norm and isinstance(norm.get("items"), list):
+        norm["orderDetail"] = norm["items"]
+
+    raw_details = norm.get("orderDetail")
+    if isinstance(raw_details, list):
+        fixed_details = []
+        for item in raw_details:
+            if not isinstance(item, dict):
+                continue
+            d = dict(item)
+            if "partId" not in d and "part_id" in d:
+                d["partId"] = d["part_id"]
+            if "unitPrice" not in d and "unit_price" in d:
+                d["unitPrice"] = d["unit_price"]
+            fixed_details.append(d)
+        norm["orderDetail"] = fixed_details
+    return norm
+
+
 def validate_order_data(data: dict) -> list:
-    """校验订单数据，返回缺失字段列表"""
+    """校验订单数据（兼容驼峰与下划线命名），返回缺失字段列表"""
+    norm = normalize_order_data(data)
     missing = []
     for field in ORDER_REQUIRED_FIELDS:
-        if field not in data or data[field] is None:
+        if field not in norm or norm[field] is None:
             missing.append(field)
 
-    if "orderDetail" in data and data["orderDetail"]:
-        for i, detail in enumerate(data["orderDetail"]):
+    if "orderDetail" in norm and norm["orderDetail"]:
+        for i, detail in enumerate(norm["orderDetail"]):
             for field in ORDER_DETAIL_REQUIRED_FIELDS:
                 if field not in detail or detail[field] is None:
                     missing.append(f"orderDetail[{i}].{field}")
@@ -53,7 +80,7 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
     # ============ 第1步：复制当前数据（避免修改原始数据） ============
     # 将 current_data 复制一份，作为返回结果的基础
     # 这样既保留了已有数据，又不会影响外部传入的字典 current_data是原有的数据
-    result = dict(current_data)
+    result = normalize_order_data(current_data)
     
     # ============ 第2步：尝试 JSON 格式解析 ============
     # 先尝试把输入文本当作 JSON 字符串解析
@@ -111,9 +138,9 @@ def parse_supplement_text(text: str, current_data: dict) -> dict:
         segments = [text]
 
     for idx, seg in enumerate(segments):
-        part_id_match = re.search(r"(?:partId|物料\s*ID|零件\s*ID)[=:\s]*(\d+)", seg, re.IGNORECASE)
+        part_id_match = re.search(r"(?:partId|part_id|物料\s*ID|零件\s*ID)[=:\s]*(\d+)", seg, re.IGNORECASE)
         qty_match = re.search(r"(?:quantity|数量)[=:\s]*(\d+)", seg, re.IGNORECASE)
-        price_match = re.search(r"(?:unitPrice|单价)[=:\s]*([\d.]+)", seg, re.IGNORECASE)
+        price_match = re.search(r"(?:unitPrice|unit_price|单价)[=:\s]*([\d.]+)", seg, re.IGNORECASE)
         if not (part_id_match or qty_match or price_match):
             continue
         target_idx = idx if (len(segments) > 1 or not details) else 0

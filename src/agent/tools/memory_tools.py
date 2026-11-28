@@ -37,7 +37,12 @@ def read_memory(query: str, limit: int = 5) -> str:
     user_id = get_current_user_id()
     try:
         keeper = MemoryKeeper(store, user_id, DEFAULT_MEMORY_CONFIG)
-        return keeper.search_text(query, k=max(1, min(int(limit or 5), 20)))
+        text = keeper.search_text(query, k=max(1, min(int(limit or 5), 20)))
+        return (
+            f"{text}\n\n"
+            "【核对提示】请严格核对上述记忆中的具体实体名称、型号编码或项目代号是否与用户问题一致；"
+            "若核心实体不匹配（或未命中），请如实告知用户没有相关记录，严禁张冠李戴或编造。"
+        )
     except Exception as exc:
         return f"检索历史记忆失败: {exc}"
 

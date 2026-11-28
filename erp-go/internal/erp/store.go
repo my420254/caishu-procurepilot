@@ -104,7 +104,7 @@ func Open(dsn string) (*gorm.DB, error) {
 
 // Migrate 幂等执行全部业务实体表迁移，并将 GORM 生成的 uniq_barrier 索引升格为表级命名约束。
 func Migrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(&Supplier{}, &Part{}, &Inventory{}, &Order{}, &OrderDetail{}, &Barrier{}); err != nil {
+	if err := db.AutoMigrate(&Supplier{}, &Part{}, &Inventory{}, &Order{}, &OrderDetail{}, &Barrier{}, &User{}); err != nil {
 		return err
 	}
 	// 兼容性关键点：dtmcli 在 PostgreSQL 模式下生成的 SQL 为 "ON CONFLICT ON CONSTRAINT uniq_barrier DO NOTHING"。

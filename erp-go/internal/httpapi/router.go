@@ -98,6 +98,7 @@ func NewWithAuth(svc *erp.Service, c *cache.Cache, rps float64, apiToken string)
 	r.GET("/readyz", api.readiness)
 	r.GET("/health", api.readiness)
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	r.POST("/api/auth/login", api.limitWrite, api.authLogin)
 
 	// /api 分组挂载写接口 Bearer 鉴权与按 IP 限流双重防护中间件（共 23 个业务接口）。
 	g := r.Group("/api")
@@ -648,4 +649,29 @@ func (a *API) invGet(c *gin.Context) {
 	}
 	view, err := a.svc.GetInventory(id)
 	write(c, view, err)
+}
+
+func (a *API) authLogin(c *gin.Context) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		failStatus(c, http.StatusBadRequest, 400, "invalid login request body")
+		return
+	}
+	view, err := a.svc.AuthenticateUser(body.Username, body.Password)
+	if err != nil {
+		if err == erp.ErrInvalidCredentials {
+			failStatus(c, http.StatusUnauthorized, 401, "invalid username or password")
+			return
+		}
+		if err == erp.ErrAccountDisabled {
+			failStatus(c, http.StatusForbidden, 403, "account is disabled")
+			return
+		}
+		failStatus(c, http.StatusBadRequest, 400, err.Error())
+		return
+	}
+	ok(c, view)
 }

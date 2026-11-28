@@ -1,10 +1,13 @@
 """用户自定义 Skill 的发现工具。"""
 from __future__ import annotations
 
+from pathlib import Path
 from langchain_core.tools import tool
 
-from ..config import skills_store_namespace
+from ..progressive_skills import SkillCatalog
 from ..runtime_context import get_current_store, get_current_user_id
+
+_BUILTIN_SKILLS_DIR = Path(__file__).resolve().parents[2] / "skills"
 
 
 @tool
@@ -20,24 +23,17 @@ def list_user_skills() -> str:
 
     user_id = get_current_user_id()
     try:
-        items = store.search(skills_store_namespace(user_id))
+        catalog = SkillCatalog(_BUILTIN_SKILLS_DIR, store=store, user_id=user_id)
+        entries, _ = catalog.entries()
     except Exception as exc:
         return f"读取用户自定义 Skills 失败: {exc}"
 
-    skills: dict[str, int] = {}
-    for item in items or []:
-        key = getattr(item, "key", "")
-        if not isinstance(key, str) or not key:
-            continue
-        skill_name = key.replace("\\", "/").split("/", 1)[0]
-        if skill_name:
-            skills[skill_name] = skills.get(skill_name, 0) + 1
-
-    if not skills:
+    custom_entries = [e for e in entries if str(e.get("id", "")).startswith("user/")]
+    if not custom_entries:
         return "当前用户还没有持久化的自定义 Skills。"
 
     lines = [
-        f"- {name}: {count} 个文件，路径 /skills/custom/{name}/"
-        for name, count in sorted(skills.items())
+        f"- {e['name']}: {e.get('description') or '自定义技能'}，路径 /skills/custom/{e['name']}/"
+        for e in sorted(custom_entries, key=lambda x: x["name"])
     ]
     return "当前用户可用的自定义 Skills：\n" + "\n".join(lines)

@@ -1,12 +1,12 @@
-# ERP MCP 适配接入指南与默认 RESTful 参考契约
+# 采枢（CaiShu）外部 ERP 防腐层接入指南与默认契约
 
 ## 1. 防腐层（Anti-Corruption Layer）架构原则
 
-本系统定位为**挂在企业既有 ERP（如金蝶云苍穹/星空、用友 BIP/NC、科研院所物资系统）之前的 AI 采购副驾驶（Copilot）**：
+**采枢（CaiShu · ProcurePilot）**定位为**挂在企业既有 ERP（如金蝶云苍穹/星空 K/3 Cloud、用友 BIP/NC、科研院所物资系统）之前的 AI 采购副驾驶（Copilot）**：
 
-- **甲方真实 ERP 接口为唯一事实来源（SSOT）**：真实企业交付时，永远以甲方既有 ERP 提供的真实 API 文档为准。
-- **Agent 核心零改动**：`src/mcp_server/` 作为防腐适配层，负责将外部异构 ERP API 翻译为稳定的 **23 个原子 MCP 工具**。对接新 ERP 时只需修改 `src/mcp_server/http_base.py` 与 `src/mcp_server/tools/*.py` 的协议/字段映射，Agent 核心、提示词、沙箱、记忆与 23 个原子工具名无需改动。
-- **内置 `erp-go` 仿真靶机**：仓库自带的 `erp-go/` 是下述《默认 RESTful 参考契约》的标准本地替身，用于在未接入甲方真实 ERP 前让开源用户与自动化测试一键跑通全链路；生产环境直接替换 `ERP_BASE_URL` 与认证配置即可接入真实 ERP。
+- **甲方真实 ERP 接口为唯一事实来源（SSOT）**：真实企业交付时，永远以甲方既有 ERP 提供的真实 API 与统一身份认证（SSO）文档为准。
+- **采枢核心零改动**：`src/mcp_server/` 作为防腐适配层，负责将外部异构 ERP API 翻译为稳定的 **23 个原子 MCP 工具**；FastAPI `/api/auth/login` 通过 HTTP 对接外部 ERP 认证服务并签发内部会话 JWT，**绝不在 SQL 层跨 Schema 直查外部 ERP 数据库**。
+- **内置 `erp-go` 金蝶契约仿真靶机**：仓库自带的 `erp-go/`（独占 `erp_sim` Schema）仅仅是模拟金蝶/用友外部 ERP 23 个业务接口与员工认证接口的标准本地替身，用于未接入甲方真实系统前的一键演示与自动化真链路回归，**绝非重造 ERP**。
 
 ---
 
@@ -38,11 +38,18 @@
 | :--- | :--- | :--- |
 | `200` | 成功 | 返回紧凑 JSON（无 `indent=2` 缩进） |
 | `400` | 参数校验失败 | 强类型 Pydantic 拦截或 ERP 参数错误 |
-| `401` | 认证失败 | 外部 ERP Token 缺失或失效 |
-| `403` | 越权 / SoD 拒绝 | 例如 `createdBy == operator_id` 同人自审自批 |
+| `401` | 认证失败 | 外部 ERP 账密/Token 缺失或失效（登录端点同时返回 HTTP `401`） |
+| `403` | 越权 / SoD 拒绝 | 例如 `createdBy == operator_id` 同人自审自批，或停用账号 |
 | `404` | 资源不存在 | 指定 `id` 或 `partCode` / `orderNumber` 未找到 |
 | `409` | 业务冲突 | 库存不足防超卖、非法状态机跃迁、编码重复 |
 | `503` / `504` | 下游不可达 / 超时 | 连接拒绝或请求超时时由 `ERPHttpClient` 结构化返回 |
+
+### 2.4 员工身份认证契约（SSO / 登录换票）
+
+- **接口**：`POST /api/auth/login`
+- **入参**：`{"username": "buyer_zhang", "password": "***"}`
+- **成功响应（HTTP `200`）**：`{"code": 200, "message": "success", "data": {"userId": "buyer_zhang", "username": "张敏（采购员）", "role": "buyer"}}`
+- **失败响应**：错密返回 HTTP `401`（`code=401`），停用账号返回 HTTP `403`（`code=403`）。采枢 FastAPI 接入层同时校验 HTTP 状态码与业务 `code == 200`（Fail-Closed），通过后签发内部 HS256 Bearer JWT 实现角色权限继承。
 
 ---
 

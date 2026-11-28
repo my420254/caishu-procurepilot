@@ -1,84 +1,88 @@
-# ERP-AGENT：企业级 AI 采购副驾驶（Copilot）
+# 采枢（CaiShu）— 智能采购协同工作台
 
-挂载在企业既有 ERP（金蝶 / 用友 / 科研院所物资系统）之前的 **AI 采购副驾驶（Copilot）**。专注自然语言检索、跨源比价、隔离沙箱报表画图、拟单与写前人工核对，严守「**AI 管分析与拟单提交，ERP 管审批流与事务账本**」的工业级边界。
+**采枢（CaiShu）** 是外挂在公司现有 ERP（如金蝶云星空、用友 BIP/NC 或院所物资系统）前面的智能采购协同系统。
 
----
+采购员、审批主管、库管员不需要再去翻复杂的 ERP 菜单或手写 Excel，直接用平时说话的方式就能**查库存缺口、联网找货比价、自动算账画图表、起草采购单、登记出入库**；同时严格守住边界：**采枢负责查数、分析和拟单，公司的正式账本和审批流仍然留在原有 ERP 里**。
 
-## 核心架构与 6 大技术亮点
-
-1. **权限继承 + 各自会话独立写前确认（ADR-0002）**
-   - 对标 SAP Joule / Microsoft Dynamics 365 Copilot / 金蝶云苍穹：Agent 100% 继承当前登录用户的 JWT 角色（`buyer` / `approver` / `warehouse` / `admin`）做工具白名单物理裁剪；
-   - 全部 8 个 ERP 写工具强制触发 `interrupt_on` 写前确认，由**会话合法持有者本人**在自己会话中确认（`approve` / `edit` / `reject`）；
-   - `order_update_status` 强制执行 SoD 防自审自批校验（`created_by != current_user.user_id`），跨租户会话严格 `403` 隔离。
-2. **四阶段 Harness 编排与混合路由**
-   - `Thinking → Planning → Executing → Reviewing → Result` 状态机；
-   - 寒暄/概念问答规则路由直接跳过 `RubricMiddleware`，`ReviewExecutionGate` 防止写操作后打回重放导致重复下单。
-3. **主从智能体 + 渐进式采购技能（Progressive Skills）**
-   - 主 Agent 协同 `procurement-analyst`、`procurement-order` 等子智能体，按需通过 `read_skill` 加载 8 个专项采购技能规范（比价、供应商评估、库存优化、报表生成等），不把长规则硬塞常驻系统提示词。
-4. **最小暴露隔离报表沙箱（Fail-Closed）**
-   - 仅同步公开 `src/skills/` 至容器 `/skills/`，**严禁上传任何后端源码或 `.env`**；
-   - 默认 `ALLOW_UNSAFE_LOCAL_SHELL=false` 严格 Fail-Closed，Docker 不可用时立即抛出带原因的 `RuntimeError`，绝不退回宿主机裸跑。
-5. **23 个强类型原子 MCP 工具 + 防腐适配层**
-   - 保留物料(5)、库存(6)、供应商(5)、采购订单(7)共 23 个正交原子工具；
-   - `order_create` / `order_update` 采用强类型 Pydantic 参数，支持业务编码（`part_code` / `order_number`）查询，写操作自动透传 `X-Idempotency-Key` / `X-Trace-Id` / `X-User-Id`，统一紧凑 JSON 序列化。
-6. **100% 单一 PostgreSQL + Langfuse 全景脱敏可观测**
-   - 智能体状态表（`public`）与 `erp-go` 仿真业务表（`erp_sim`）在单一 PostgreSQL 实例内按 Schema 逻辑隔离；
-   - Langfuse 默认 `redacted_full` 模式：精准脱敏密码/Token/API Key/手机号，100% 透出提示词、Skill、记忆、MCP 入参/回执、沙箱脚本与 Rubric 扣分理由，配套 `evals/langfuse_flywheel.py` Bad Case 数据飞轮。
+> **关于内置 `erp-go/` 仿真服务的说明**：仓库里自带了一个用 Go 写的仿真后台（`erp-go`），专门用来模拟外部 ERP 的接口和员工登录，方便你拉下代码后不用连公司内网就能直接体验和跑测试。真正接入公司系统时，只需把 `ERP_BASE_URL` 指向现有 ERP 网关即可。
 
 ---
 
-## 架构概览
+## 核心功能与能力全景
+
+### 1. 按岗位分权与写前人工确认
+- **员工权限继承（对标 SAP Joule 权限治理思路）**：采枢直接通过现有 ERP 认证员工身份，严格区分 **采购员（`buyer`）**、**审批主管（`approver`）**、**库管员（`warehouse`）** 和 **管理员（`admin`）** 四种岗位——库管员看不到下单和外网比价入口，采购员批不了订单，主管也不能自己建单自己批。
+- **高风险操作必经本人当面确认**：凡是涉及新建采购单、改单、审批流转、确认入库/出库等会改动业务数据的操作，系统都会在界面上弹出确认卡片，必须由操作人本人核对数量、金额与供应商后点击“同意/修改/拒绝”，才会真正提交。
+
+### 2. 日常采购全链路工具与报表能力
+- **ERP 业务直查与办理（23 个标准业务接口）**：支持按名称或编码查零件详情、供应商档案与履约情况、实时库存与安全库存预警、采购订单检索与统计汇总，以及草稿拟单、审核和出入库登记。
+- **数据分析、联网调研与文档导出（15 个辅助工具 + 9 套采购作业规范）**：
+  - 联网搜索公开市场行情与供应商目录网页；
+  - 自动在沙箱内用 Python 做数据统计，生成 **26 种常用中文图表**（折线、柱状、饼图、雷达、热力图等），并支持导出 Excel、Word、PDF 等汇报文件直接下载预览；
+  - 采购作业规范按需加载，不把长篇大论全塞进对话上下文里，既省钱又稳。
+
+### 3. 安全隔离：能上网的不准下单，能跑代码的不准上网
+- **主从分工与防网页诱导**：负责上网搜索和写分析报告的模块没有任何下单/改库存权限，就算外部网页里藏了恶意诱导文字，也绝对触发不了任何写操作；负责起草和提交订单的模块则完全隔离外网。
+- **断网沙箱执行**：画图表和跑统计脚本都在彻底断网、只读根系统的 Docker 沙箱容器里执行，配合容器预热池消除冷启动等待，下载通道按登录员工隔离校验。
+
+### 4. 会记住合作习惯的三层工作记忆
+- 系统能记住采购员平时常用的供应商、付款账期、报表导出格式偏好，并在对话过程中沉淀历史经验；
+- 检索时结合字面匹配与时间衰减，同时做相关性过滤——仓库里没记过的内容不会强行胡乱拼凑答案，不同员工的记忆互相隔离。
+
+### 5. 完整的测试、灰度与自动化上线流程
+- **200 道分层测试集与自动发布卡点**：覆盖日常高频、多轮缺参追问、越权/注入对抗以及历史问题回归，配合硬性门禁脚本确保每次改动不退化。
+- **真实 A/B 灰度与无损影子验证**：管理员可通过后台开关按用户比例平滑放量，或开启后台影子流量对比新版策略（影子模式自动拦截全部写操作，绝不会给测试库多下一笔假单）。
+- **点赞/点踩与自动纠偏闭环**：每条回复下方支持直接点 👍 / 👎 反馈，系统也会自动识别用户反复追问和纠错情绪，脱敏归因后一键沙箱重放并沉淀进回归测试集。
+- **全栈容器编排与 GitHub Actions**：提供 `Makefile`、生产级 Docker 镜像（带滚动停机排空和环境安全校验）以及自动化 CI 流水线。
+
+---
+
+## 系统结构
 
 ```text
-Next.js UI (:3000)
-   │  Bearer JWT (HS256) + SSE (/api/chat/stream, /{thread_id}/resume)
+Next.js 前端工作台 (:3000，按员工角色展示对应工作台、审批卡片与 👍/👎 反馈)
+   │  登录鉴权 (JWT) + 流式对话 / 审批恢复 / 反馈接口
    ▼
-FastAPI Gateway (:8000) ──► PostgreSQL (:15432/erp, schema: public)
-   │                           ├── agent_conversations / agent_display_messages
-   │                           ├── agent_kv_store (WARM/COLD 三层记忆)
-   │                           └── AsyncPostgresSaver (checkpoints)
-   ├──► DeepAgent + Harness + 隔离 Docker 沙箱 (/skills/, /workspace/charts/)
-   ├──► Langfuse 全景脱敏可观测 (X-Trace-Id 贯通)
-   └──► FastMCP Server (:9000, 23 原子工具)
-           │  RESTful + X-Idempotency-Key + X-Trace-Id + X-User-Id
+采枢 FastAPI 后端 (:8010) ──► PostgreSQL (:15432/erp, public 表空间)
+   │                             ├── 会话历史、记忆存储、沙箱容器映射
+   │                             └── 轮次遥测与用户反馈统计
+   ├──► 断网 Docker 沙箱预热池（生成图表与 Excel/Word/PDF 报表）
+   └──► FastMCP 业务网关 (:9000，对接 23 个标准采购接口)
            ▼
-        外部企业 ERP (金蝶/用友/院所系统) 或 本地仿真靶机 erp-go (:8081, schema: erp_sim)
+        公司既有 ERP（金蝶 / 用友）或内置仿真靶机 erp-go (:8081, erp_sim 表空间)
 ```
 
 ---
 
-## 快速启动（纯 PostgreSQL + `erp-go` 仿真靶机）
-
-### 1. 一键拉起 PostgreSQL 与 `erp-go` 仿真靶机
+## 快速启动（本地体验）
 
 ```bash
+# 1. 构建沙箱镜像并拉起 PostgreSQL 与内置仿真靶机 erp-go (:8081)
+docker build -f Dockerfile.sandbox -t erp-sandbox:latest .
 docker compose up -d
-```
 
-### 2. 启动 FastMCP 网关与 FastAPI 后端
-
-```bash
+# 2. 启动 Python 虚拟环境、FastMCP 业务网关 (:9000) 与采枢后端 (:8010)
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+python -m src.mcp_server.server_main
+uvicorn src.api_view.web_main:app --host 0.0.0.0 --port 8010
 
-# 终端 1：启动 FastMCP 网关 (:9000)
-python -m src.mcp_server.server
-
-# 终端 2：启动 FastAPI 服务 (:8000)
-uvicorn src.api_view.web_main:app --host 0.0.0.0 --port 8000
-```
-
-### 3. 启动前端（可选）
-
-```bash
+# 3. 启动前端界面 (:3000)
 cd frontend && npm install && npm run dev
 ```
 
----
+### 一键自动化验证与 Staging 部署
 
-## 核心文档与评测入口
+```bash
+# 本地跑全量测试与发布门禁（Go 竞态测试 + 224 项 Python 测试 + 黄金集门禁 + 前端构建）
+make ci
 
-- **领域词汇与架构决策**：[`GLOSSARY.md`](./GLOSSARY.md)、[`docs/adr/0001`](./docs/adr/0001-standard-erp-contract-and-postgresql-ssot.md)、[`docs/adr/0002`](./docs/adr/0002-agent-copilot-boundary-and-prewrite-hitl.md)
-- **ERP 对接契约与金蝶/用友适配指南**：[`docs/ERP_INTEGRATION_CONTRACT.md`](./docs/ERP_INTEGRATION_CONTRACT.md)
-- **Langfuse 全景脱敏观测与 Bad Case 飞轮**：[`docs/LANGFUSE.md`](./docs/LANGFUSE.md)
-- **黄金验收与基准评测**：`evals/golden/`、`evals/bfcl/`、`evals/langfuse_flywheel.py`
+# 预发布全栈 5 服务一键校验
+POSTGRES_PASSWORD=your_strong_pw WEB_AUTH_SECRET=your_secret_at_least_16_chars docker compose -f docker-compose.staging.yml config -q
+```
+
+默认内置演示账号（供本地开箱登录不同岗位体验）：
+- 采购员：`buyer_zhang` / `buyer123`
+- 审批主管：`approver_chen` / `approver123`
+- 库管员：`warehouse_li` / `warehouse123`
+- 管理员：`admin` / `admin123`

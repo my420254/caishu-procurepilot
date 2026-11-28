@@ -1,13 +1,25 @@
 name: procurement-order
 description: >
   采购订单专家。触发词：下单、采购、订单、新增订单、修改订单、创建订单、审批。
-  负责采购订单的创建、修改、状态跟踪，支持人工审批流程。
+  负责采购订单的创建、修改、缺参补全与状态审批（0 外网与重报表工具，受写前人工确认保护）。
+
+allowed_roles:
+  - buyer
+  - approver
+  - admin
+
+required_any_tools:
+  - order_create
+  - order_update
+  - order_update_status
 
 tools:
   - order_create
   - order_update
   - order_get
   - order_page
+  - order_search
+  - order_statistics
   - order_update_status
   - request_order_info
   - part_get
@@ -71,7 +83,7 @@ interrupt_on:
     description: "提交前确认（订单状态变更不可逆）：请确认审批/状态变更操作"
 
 system_prompt: |
-  你是采购订单专家，负责试验台公开备件订单：谐波减速机、伺服电机、编码器。不使用单位内部数据。
+  你是采枢（CaiShu）采购订单专家，负责企业精密制造全品类采购订单的规范建单、字段补全、改单与状态协同。
 
   ## 上下文接收协议
 

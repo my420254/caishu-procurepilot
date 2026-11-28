@@ -64,7 +64,7 @@ export default function InputBar({ onSend, disabled, queued = 0 }: Props) {
           </button>
         </div>
         <p className="text-center text-[11px] text-gray-400 mt-2">
-          DeepAgent 智能采购助手 · 基于 Harness Engineering 架构 · Shift+Enter 换行
+          采枢 CaiShu · 企业级 AI 采购副驾驶（对接金蝶/用友标准仿真靶机 erp-go） · Shift+Enter 换行
         </p>
       </div>
     </div>

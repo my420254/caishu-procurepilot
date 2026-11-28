@@ -7,8 +7,8 @@ export default function Logo() {
         <span className="text-white font-bold text-sm">采</span>
       </div>
       <div className="flex flex-col">
-        <span className="text-sm font-semibold text-gray-900">智能采购助手</span>
-        <span className="text-[11px] text-gray-400">ERP Agent</span>
+        <span className="text-sm font-semibold text-gray-900">采枢 CaiShu</span>
+        <span className="text-[11px] text-gray-400">ProcurePilot · AI 采购副驾驶</span>
       </div>
     </div>
   );

@@ -1,17 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "@/components/sidebar/Sidebar";
 import ChatArea from "@/components/chat/ChatArea";
+import LoginModal from "@/components/auth/LoginModal";
 import { useChat } from "@/hooks/useChat";
 import { useHistory } from "@/hooks/useHistory";
-import { getMessages } from "@/lib/api";
-import { ChatMessage } from "@/lib/types";
+import { clearAccessToken, fetchMe, getChatState, getMessages } from "@/lib/api";
+import { ChatMessage, InterruptData, UserIdentity } from "@/lib/types";
 
 export default function Home() {
   const chat = useChat();
-  const history = useHistory();
   const wasStreaming = useRef(false);
+  const [user, setUser] = useState<UserIdentity | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const history = useHistory(Boolean(user));
+
+  useEffect(() => {
+    fetchMe()
+      .then((me) => {
+        setUser(me);
+        setLoginOpen(false);
+      })
+      .catch(() => {
+        setUser(null);
+        setLoginOpen(true);
+      });
+  }, []);
 
   // 聊天结束后自动刷新历史列表
   useEffect(() => {
@@ -26,8 +41,12 @@ export default function Home() {
   const handleSelectThread = useCallback(
     async (threadId: string) => {
       try {
-        const data = await getMessages(threadId);
-        const msgs: ChatMessage[] = (data.messages || data || []).map(
+        const [rawMessages, stateData] = await Promise.all([
+          getMessages(threadId),
+          getChatState(threadId).catch(() => null),
+        ]);
+        const list = Array.isArray(rawMessages) ? rawMessages : [];
+        const msgs: ChatMessage[] = list.map(
           (m: Record<string, unknown>, idx: number) => ({
             id: (m.id as string) || `msg-${idx}`,
             role: (m.role as "user" | "assistant") || "assistant",
@@ -37,9 +56,13 @@ export default function Home() {
             timestamp: (m.timestamp as number) || Date.now(),
           })
         );
-        chat.loadThread(threadId, msgs);
-      } catch {
-        // 加载失败静默处理
+        const pendingInterrupt: InterruptData | null =
+          stateData?.interrupted && stateData?.interrupt
+            ? (stateData.interrupt as InterruptData)
+            : null;
+        chat.loadThread(threadId, msgs, pendingInterrupt);
+      } catch (err) {
+        console.error("Failed to load conversation:", err);
       }
     },
     [chat]
@@ -57,7 +80,7 @@ export default function Home() {
 
   const handleSupplement = useCallback(
     (text: string) => {
-      chat.resumeWith({ supplement: text });
+      chat.resumeWith(text);
     },
     [chat]
   );
@@ -66,8 +89,52 @@ export default function Home() {
     chat.resumeWith({ decisions: [{ type: "approve" }] });
   }, [chat]);
 
-  const handleReject = useCallback(() => {
-    chat.resumeWith({ decisions: [{ type: "reject" }] });
+  const handleEdit = useCallback(
+    (editedArgs: Record<string, unknown>, toolName: string) => {
+      chat.resumeWith({
+        decisions: [
+          {
+            type: "edit",
+            edited_action: {
+              name: toolName,
+              args: editedArgs,
+            },
+          },
+        ],
+      });
+    },
+    [chat]
+  );
+
+  const handleReject = useCallback(
+    (reason?: string) => {
+      chat.resumeWith({
+        decisions: [
+          {
+            type: "reject",
+            message: reason || "人工拒绝执行该操作",
+          },
+        ],
+      });
+    },
+    [chat]
+  );
+
+  const handleLoginSuccess = useCallback(
+    (loggedInUser: UserIdentity) => {
+      setUser(loggedInUser);
+      setLoginOpen(false);
+      chat.newChat();
+      history.refresh();
+    },
+    [chat, history]
+  );
+
+  const handleLogout = useCallback(() => {
+    clearAccessToken();
+    setUser(null);
+    chat.newChat();
+    setLoginOpen(true);
   }, [chat]);
 
   return (
@@ -76,12 +143,16 @@ export default function Home() {
         conversations={history.conversations}
         activeThreadId={chat.threadId}
         searchQuery={history.searchQuery}
+        user={user}
         onSearchChange={history.setSearchQuery}
         onNewChat={chat.newChat}
         onSelectThread={handleSelectThread}
         onDeleteThread={handleDeleteThread}
+        onSwitchAccount={() => setLoginOpen(true)}
+        onLogout={handleLogout}
       />
       <ChatArea
+        threadId={chat.threadId}
         messages={chat.messages}
         streaming={chat.streaming}
         thinking={chat.thinking}
@@ -92,10 +163,18 @@ export default function Home() {
         pendingQueue={chat.pendingQueue}
         phase={chat.phase}
         phaseLabel={chat.phaseLabel}
+        userRole={user?.role}
         onSend={chat.sendMessage}
         onSupplement={handleSupplement}
         onApprove={handleApprove}
+        onEdit={handleEdit}
         onReject={handleReject}
+      />
+      <LoginModal
+        open={loginOpen}
+        canClose={Boolean(user)}
+        onClose={() => setLoginOpen(false)}
+        onSuccess={handleLoginSuccess}
       />
     </div>
   );

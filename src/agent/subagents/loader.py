@@ -12,6 +12,7 @@ from deepagents import SubAgent  # 导入子Agent类型（用于类型注解）
 from langchain_core.tools import BaseTool  # 导入工具基类，用于类型注解
 from ..log_utils import agent_logger  # 导入日志工具
 from ..middlewares.stock_idempotency import WriteIdempotencyMiddleware
+from ..middlewares.tool_loop_guard import ToolLoopGuardMiddleware
 
 # 配置文件目录：当前文件所在目录下的 configs 文件夹
 CONFIGS_DIR = Path(__file__).parent / "configs"
@@ -185,25 +186,24 @@ def load_subagent_configs() -> list[dict]:
     return configs
 
 
-def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> list:
-    """将 tools 字符串通过子串匹配映射为实际工具对象
-    
-    匹配规则：pattern in tool.name（子串包含匹配）
-    例如："supplier" 会匹配 "supplier_search", "supplier_page", "supplier_get"
-    
-    这种设计允许用户在配置文件中只写 "supplier"，就能自动匹配所有相关工具
-    
-    Args:
-        configs: 子Agent配置列表（来自 load_subagent_configs）
-        all_tools: 所有可用工具的完整列表
-    
-    Returns:
-        包含工具对象解析结果的子Agent规格列表（可直接用于创建 SubAgent）
+def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool], role: str | None = None) -> list:
+    """将 tools 字符串映射为实际工具对象，并在传入 role 时按角色与必需工具动态裁剪。
+
+    匹配规则优先级：精确匹配 > 分组前缀匹配 > 子串兜底。
+    当 ``role is None`` 时保持无角色过滤的向后兼容行为。
     """
     subagents = []  # 存储解析后的子Agent规格
-    
+
     # 遍历每个子Agent配置
     for config in configs:
+        if role is not None:
+            allowed_roles = config.get("allowed_roles")
+            if isinstance(allowed_roles, list) and role not in allowed_roles:
+                agent_logger.info(
+                    f"Skipping subagent '{config.get('name')}' for role={role} (not in allowed_roles)"
+                )
+                continue
+
         # 获取配置中的工具模式列表（字符串列表）
         tool_patterns = config.get("tools", [])
         
@@ -237,14 +237,27 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> li
             for tool in hits:
                 if tool not in matched_tools:
                     matched_tools.append(tool)
-        
-        # 解析 interrupt_on 配置
+
+        matched_names = {getattr(t, "name", "") for t in matched_tools}
+        if role is not None:
+            required_any = config.get("required_any_tools")
+            if isinstance(required_any, list) and required_any and matched_names.isdisjoint(required_any):
+                agent_logger.info(
+                    f"Skipping subagent '{config.get('name')}' for role={role} (no required_any_tools matched)"
+                )
+                continue
+
+        # 解析 interrupt_on 配置，并按当前实际匹配到的工具集合交集裁剪
         interrupt_on = _parse_interrupt_on(config)
+        if interrupt_on and role is not None:
+            interrupt_on = {k: v for k, v in interrupt_on.items() if k in matched_names}
 
         # 校验 output_format 契约结构（非法则记录错误，仍继续创建但契约不注入）
         output_contract = ""
         if _validate_output_format(config):
             output_contract = build_output_contract_prompt(config)
+
+        from ..middlewares.shadow_write_shield import ShadowWriteShieldMiddleware
 
         # 构建子Agent规格字典
         subagent_spec = {
@@ -252,7 +265,7 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> li
             "description": config["description"],
             "system_prompt": config["system_prompt"] + output_contract,
             "tools": matched_tools,
-            "middleware": [WriteIdempotencyMiddleware()],
+            "middleware": [ShadowWriteShieldMiddleware(), WriteIdempotencyMiddleware(), ToolLoopGuardMiddleware()],
         }
         
         # 如果有 interrupt_on 配置，添加到规格中

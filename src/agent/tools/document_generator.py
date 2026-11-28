@@ -207,47 +207,36 @@ def _generate_text(title: str, content: str, filename: str) -> str:
 
 
 def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_name: str) -> str:
-    """核心写入逻辑：优先写入沙箱，回退到本地"""
+    """核心写入逻辑：严格 Fail-Closed 写入沙箱 /workspace/output/，禁止静默降级到宿主机磁盘。"""
     sandbox = get_sandbox()
+    if sandbox is None:
+        return json.dumps(
+            {"success": False, "error": "沙箱环境未就绪，禁止回退写入宿主机磁盘，请确认 Docker 沙箱已启动。"},
+            ensure_ascii=False,
+        )
 
-    if sandbox is not None:
-        try:
-            # ✅ 写入沙箱 /workspace/output/ 目录
-            sandbox_path = f"{SANDBOX_OUTPUT_DIR}/{filename}"
-            sandbox.execute(f"mkdir -p {SANDBOX_OUTPUT_DIR}")
-            sandbox.write_file(sandbox_path, content)
-            file_size = len(content.encode("utf-8"))
+    try:
+        sandbox_path = f"{SANDBOX_OUTPUT_DIR}/{filename}"
+        sandbox.execute(f"mkdir -p {SANDBOX_OUTPUT_DIR}")
+        sandbox.write_file(sandbox_path, content)
+        file_size = len(content.encode("utf-8"))
 
-            agent_logger.info(f"Document generated in sandbox: {sandbox_path} ({file_size} bytes)")
-            return (
-                f"✅ 文档已在沙箱中生成!\n"
-                f"标题: {title}\n"
-                f"格式: {format_name}\n"
-                f"文件大小: {file_size / 1024:.1f} KB\n"
-                f"沙箱路径: {sandbox_path}\n"
-                f"\n"
-                f"💡 如需下载到本地，请使用 download_sandbox_file 工具，"
-                f"传入沙箱路径: {sandbox_path}"
-            )
-        except Exception as e:
-            agent_logger.warning(f"Sandbox write failed ({e}), falling back to local")
-
-    # 回退：写入本地
-    LOCAL_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    file_path = LOCAL_DOWNLOAD_DIR / filename
-    file_path.write_text(content, encoding="utf-8")
-    file_size = file_path.stat().st_size
-    download_url = f"http://localhost:8000/api/download/{file_path.name}"
-
-    agent_logger.info(f"Document generated locally: {file_path.name} ({file_size} bytes)")
-    return (
-        f"✅ 文档生成成功!\n"
-        f"标题: {title}\n"
-        f"格式: {format_name}\n"
-        f"文件大小: {file_size / 1024:.1f} KB\n"
-        f"下载链接: {download_url}\n"
-        f"本地路径: {file_path}"
-    )
+        agent_logger.info(f"Document generated in sandbox: {sandbox_path} ({file_size} bytes)")
+        return (
+            f"✅ 文档已在沙箱中生成!\n"
+            f"标题: {title}\n"
+            f"格式: {format_name}\n"
+            f"文件大小: {file_size / 1024:.1f} KB\n"
+            f"沙箱路径: {sandbox_path}\n"
+            f"\n"
+            f"💡 如需导出给用户下载，请调用 download_sandbox_file 工具传入沙箱路径 {sandbox_path} 获取相对下载路径 /api/download/{filename}。"
+        )
+    except Exception as e:
+        agent_logger.error(f"Sandbox document write failed (Fail-Closed): {e}")
+        return json.dumps(
+            {"success": False, "error": f"沙箱写入文档失败（Fail-Closed 已阻断宿主机落盘）: {e}"},
+            ensure_ascii=False,
+        )
 
 
 @tool
