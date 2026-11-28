@@ -58,7 +58,7 @@ export default function ChatArea({
       {/* 顶部工具栏 */}
       {hasMessages && (
         <div className="flex items-center justify-between px-6 py-2 border-b border-gray-100 bg-white/80 backdrop-blur-sm">
-          <span className="text-xs text-gray-500 font-medium">采枢 CaiShu · AI 采购副驾驶</span>
+          <span className="text-xs text-gray-500 font-medium">采枢 CaiShu · 智能采购协同工作台</span>
           <div className="flex items-center gap-2">
             <ToolCallToggle show={showToolCalls} onToggle={setShowToolCalls} />
           </div>

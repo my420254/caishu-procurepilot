@@ -75,7 +75,7 @@ export default function WelcomeScreen({ role = "buyer", onPromptClick }: Props) 
       <div className="max-w-2xl w-full text-center">
         {/* 标题 */}
         <h1 className="text-2xl font-bold text-gray-900 mb-2">
-          采枢（CaiShu）· 企业级 AI 采购副驾驶
+          采枢（CaiShu）· 智能采购协同工作台
         </h1>
         <p className="text-sm text-gray-500 mb-8">
           {ROLE_LABELS[role]}

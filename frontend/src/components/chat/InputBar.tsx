@@ -64,7 +64,7 @@ export default function InputBar({ onSend, disabled, queued = 0 }: Props) {
           </button>
         </div>
         <p className="text-center text-[11px] text-gray-400 mt-2">
-          采枢 CaiShu · 企业级 AI 采购副驾驶（对接金蝶/用友标准仿真靶机 erp-go） · Shift+Enter 换行
+          采枢 CaiShu · 智能采购协同工作台（支持对接金蝶/用友或内置 erp-go） · Shift+Enter 换行
         </p>
       </div>
     </div>
