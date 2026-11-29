@@ -644,3 +644,15 @@ class ParallelProcurementState(TypedDict):
 ```
 
 **运行时流转**：`START` 扇出多个并行节点 → 同一 Superstep 内各自只返回增量片段（如 `{"supplier_quotes": ["供应商A报价..."]}`）→ 超步结束时 LangGraph 自动调用 `operator.add` 无损拼接 → 下游汇总节点扇入（Fan-in）读取完整的合并结果。
+
+---
+
+### 13.3 状态设计的三条核心工程原则在采枢（CaiShu）里的真实落地
+
+在设计多 Agent 与 LangGraph 状态流转时，业界公认有 **3 条核心原则**——它们不仅完全合理，而且在采枢源码里都有明确的对应实现：
+
+| 设计原则 | 核心原理 | 在采枢（CaiShu）源码里的真实落地 |
+| :--- | :--- | :--- |
+| **1. 状态分层**<br>*（全局状态 vs 局部状态）* | 防止子 Agent 内部排查或检索的“中间过程废话”污染全局共享 `State`，避免上下文膨胀与干扰其他节点 | 1. **主从局部隔离**：主 Agent 把公网抓取（`web_fetch`）或沙箱画图（`generate_chart`）委派给 `procurement-analyst` 时，子 Agent 内部多轮试错与原始网页日志全留在子 Agent 局部上下文，主 Agent 只收最终浓缩结论。<br>2. **中间件私有字段**：`HarnessPhaseState`（`src/agent/harness.py`）使用 `Annotated[..., PrivateStateAttr]` 隔离内部审查状态（`_harness_rubric_source`、`_review_signals` 等），不向外泄漏。 |
+| **2. 写入规则明确**<br>*（只追加不覆盖 / 增量合并）* | 节点不直接覆盖整个全局对象，而是返回增量片段（Delta），由编排层统一归约合并，避免并发覆盖冲突 | 1. 对话流水采用 LangGraph `add_messages` 增量追加；<br>2. 未来扩展并行比价或并发风控节点时，按 `Annotated[list, operator.add]` 声明 Reducer 返回增量列表，由超步结束时自动无损拼接。 |
+| **3. 错误显式化**<br>*（Error as State，不吞异常）* | 工具或子 Agent 失败时严禁 `try...except` 吞错，必须把结构化错误码与状态写回流转层，交由编排层决定重试、打回还是终止 | 1. **网关/工具层**：`ERPHttpClient`（`http_base.py`）超时显式返回 `code: 504`、不可达返回 `code: 503`；`erp-go` 自审越权显式返回 `code: 403`。<br>2. **审查层**：`SafeRubricMiddleware` 结构化返回 `satisfied / needs_revision / failed`，驱动打回重做。<br>3. **遥测与飞轮**：`agent_turn_telemetry` 显式落盘 `tool_error_count`、`loop_guard_tripped`，由 `langfuse_flywheel.py` 归因为四大根因。 |
