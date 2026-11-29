@@ -589,3 +589,58 @@ flowchart LR
    - **答法**：防超卖用数据库单条原子条件更新 `WHERE part_id = ? AND current_quantity >= ?`；防重复下单和重复出入库在 `erp-go` 接入了 **DTM `BranchBarrier`**（落地到 `erp_sim.barriers` 表唯一约束），同时上层 `WriteIdempotencyMiddleware` 在重试时复用同一个 `tool_call_id` 透传 `X-Idempotency-Key`。
 10. **线上发现一个 Bad Case（比如用户点了 👎 或隐式重述），怎么保证修完之后以后永远不复发？**
     - **答法**：走完 `langfuse_flywheel.py`（脱敏捞取并 4 维归因）→ `replay_bad_case.py`（用 `ShadowWriteShield` 在沙箱无损重放验证）→ 按 `SHA-256` 指纹去重追加为 `REG-FW-xxxx` 写进 `golden_200.jsonl` 的 `regression` 分区，从此每次 `make ci` 和 GitHub Actions 的 `release_gate.py` 都会强制跑这条用例。
+
+---
+
+## 第 13 章：LangGraph 公共黑板（`State` 四类字段）与多节点并行 Fan-out / Fan-in 及 `Reducer` 归约机制
+
+### 13.1 除了 `messages`，`State` 这块“公共黑板”还放哪 4 类字段？（与采枢源码一一对应）
+
+在 LangGraph / DeepAgents 架构里，`State` 就是所有中间件、主 Agent 和工具共同读写的**公共黑板**。一旦进入多步骤、多 Agent 协作、审批中断（HITL）或审查打回，光靠 `messages` 列表一定会乱成一锅粥。工业界标准做法是往 `State` 里塞入 **4 类结构化字段**——你在采枢源码里其实已经落地了它们：
+
+| 黑板字段分类 | 标准概念与作用 | 在采枢（CaiShu）源码里的真实落点 |
+| :--- | :--- | :--- |
+| **1. 任务规划与进度（Plan & Step）** | 记录拆解出的子任务列表与当前步骤进度 | DeepAgents 内置 `todos` 状态（前端 `TodoListPanel.tsx` 实时渲染），以及 `HarnessPhaseMiddleware` 记录的当前阶段与起点游标 `_review_start` |
+| **2. 中间产物与业务数据（Intermediate Artifacts）** | 上游节点/中间件干完活产出的结构化标记，下游精准读取，不必再去翻长聊天记录 | `HarnessPhaseState`（`src/agent/harness.py`）通过 `Annotated[..., PrivateStateAttr]` 声明的 `_harness_rubric_source`（当前注入的评审标准）、`_review_write_attempted`（是否触发过写操作）、`_review_signals`（触发审查的信号列表） |
+| **3. 反思纠错与熔断控制（Guardrail & Retry）** | 记录报错、审查打回次数与工具调用计数，防止死循环 | `SafeRubricMiddleware` 的打回轮次计数（`max_review_iterations`）、`ToolLoopGuardMiddleware` 的重复调用记录，以及 `ModelCallLimitMiddleware` / `ToolCallLimitMiddleware`（`MAX_TOOL_CALLS = 12`） |
+| **4. 用户上下文与路由信号（Context & Routing）** | 注入员工岗位权限、热记忆、A/B 变体与路由决策 | `WarmMemoryMiddleware` 注入的偏好、`RuntimeContext`（`user_id / username / role`）、`jev_router` 产出的 `SKIP` / `REVIEW` 路由信号，以及主 Agent 向 `procurement-analyst` / `procurement-order` 委派子任务的协议上下文 |
+
+---
+
+### 13.2 多节点并行读写 `State`（Fan-out / Fan-in）与 `Reducer` 归约机制
+
+> **说明**：采枢当前生产链路以主从委派和 14 层顺序中间件为主；但当系统需要进一步压低延迟（例如**同时向多个供应商比价、并发多路记忆/知识检索、或并发多维安全风控审核**）时，LangGraph 面试必考的核心就是 **Fan-out / Fan-in 与 Reducer 归约机制**。
+
+#### 1. 为什么需要多节点并行（3 类典型触发场景）？
+只要多个子任务之间**没有前后数据依赖**，串行等待就会成倍放大耗时：
+1. **跨源并发检索**：员工问“查一下 `CSF-17-80` 的库存、历史履约踩坑记录和最新公网报价”，入口同时扇出（Fan-out）3 条边分别查 ERP 库存、COLD 记忆和公网搜索，总耗时从累加压缩为最慢那一路的上限。
+2. **Map-Reduce 动态分治**：通过 LangGraph `Send` API 一次派发多个并行 `procurement-analyst` 分别调研 5 家候选供应商，最后扇入（Fan-in）汇总成比价表。
+3. **多维度并发风控护栏**：下单/输出前并发运行“SoD 权限校验”、“预算红线校验”、“PII 脱敏校验”，汇总所有 `risk_flags` 后统一放行或熔断。
+
+#### 2. 并发冲突的本质：为什么直接写 `State` 会报 `InvalidUpdateError`？
+LangGraph 底层采用类似 Google Pregel 的 **Superstep（超步）** 执行模型：同一超步里的多个并行节点会同时读上一超步的 `State` 快照，并在结束时同时向同一个 `State` 提交更新字典。  
+如果某个字段（如 `results: list[str]`）没有声明合并规则，LangGraph 默认认为每个超步只能接收一个值；**多个并行节点同时更新同一个键，引擎会直接抛出 `InvalidUpdateError`（或发生 Last-Write-Wins 后写覆盖先写的数据丢失）**。
+
+#### 3. 标准解法：用 `Annotated` 绑定 `Reducer`（归约器）
+
+```python
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph.message import add_messages
+from langchain_core.messages import AnyMessage
+
+def merge_dicts(left: dict, right: dict) -> dict:
+    return {**left, **right}
+
+class ParallelProcurementState(TypedDict):
+    # 1. 对话流水：内置 add_messages，按消息 ID 安全追加/更新
+    messages: Annotated[list[AnyMessage], add_messages]
+    # 2. 并行比价/多路检索产物：operator.add 自动拼接各分支返回的列表
+    supplier_quotes: Annotated[list[str], operator.add]
+    # 3. 并发风控标记：收集所有审核节点写入的风险标签
+    risk_flags: Annotated[list[str], operator.add]
+    # 4. 结构化子报告字典：自定义 Reducer 合并键值
+    section_outputs: Annotated[dict[str, str], merge_dicts]
+```
+
+**运行时流转**：`START` 扇出多个并行节点 → 同一 Superstep 内各自只返回增量片段（如 `{"supplier_quotes": ["供应商A报价..."]}`）→ 超步结束时 LangGraph 自动调用 `operator.add` 无损拼接 → 下游汇总节点扇入（Fan-in）读取完整的合并结果。
