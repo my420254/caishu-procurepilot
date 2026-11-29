@@ -656,3 +656,57 @@ class ParallelProcurementState(TypedDict):
 | **1. 状态分层**<br>*（全局状态 vs 局部状态）* | 防止子 Agent 内部排查或检索的“中间过程废话”污染全局共享 `State`，避免上下文膨胀与干扰其他节点 | 1. **主从局部隔离**：主 Agent 把公网抓取（`web_fetch`）或沙箱画图（`generate_chart`）委派给 `procurement-analyst` 时，子 Agent 内部多轮试错与原始网页日志全留在子 Agent 局部上下文，主 Agent 只收最终浓缩结论。<br>2. **中间件私有字段**：`HarnessPhaseState`（`src/agent/harness.py`）使用 `Annotated[..., PrivateStateAttr]` 隔离内部审查状态（`_harness_rubric_source`、`_review_signals` 等），不向外泄漏。 |
 | **2. 写入规则明确**<br>*（只追加不覆盖 / 增量合并）* | 节点不直接覆盖整个全局对象，而是返回增量片段（Delta），由编排层统一归约合并，避免并发覆盖冲突 | 1. 对话流水采用 LangGraph `add_messages` 增量追加；<br>2. 未来扩展并行比价或并发风控节点时，按 `Annotated[list, operator.add]` 声明 Reducer 返回增量列表，由超步结束时自动无损拼接。 |
 | **3. 错误显式化**<br>*（Error as State，不吞异常）* | 工具或子 Agent 失败时严禁 `try...except` 吞错，必须把结构化错误码与状态写回流转层，交由编排层决定重试、打回还是终止 | 1. **网关/工具层**：`ERPHttpClient`（`http_base.py`）超时显式返回 `code: 504`、不可达返回 `code: 503`；`erp-go` 自审越权显式返回 `code: 403`。<br>2. **审查层**：`SafeRubricMiddleware` 结构化返回 `satisfied / needs_revision / failed`，驱动打回重做。<br>3. **遥测与飞轮**：`agent_turn_telemetry` 显式落盘 `tool_error_count`、`loop_guard_tripped`，由 `langfuse_flywheel.py` 归因为四大根因。 |
+
+---
+
+### 13.4 采枢（CaiShu）主图与子图完整节点构成、流转 `State` 与跳转条件全景
+
+在工程面试里，如果被问到 **“你们采枢的 LangGraph 图里到底有几个节点、State 怎么流转、靠什么条件跳转？”**，可以按下面这份完全贴合 `src/agent/main_agent.py`、`src/agent/subagents/loader.py`、`src/agent/harness.py` 与 `src/agent/middlewares/review_gate.py` 的真实拓扑直接作答：
+
+#### 1. 主图 vs 两个子图的真实节点构成对比
+
+| 图层级 | 逻辑角色 | 真实核心节点与钩子（Node / Middleware Hook） |
+| :--- | :--- | :--- |
+| **主图（`procurement-main-agent`）**<br>*(Supervisor 总控图)* | 接单理解、记忆注入、路由分流、派发子任务、审查打回、兜底熔断 | 1. **前置准备钩子**：`SandboxHealthMiddleware`、`HarnessPhaseMiddleware.before_agent`（`jev_router` 混合路由与 Rubric 注入）、`WarmMemoryMiddleware`、`ProgressiveSkillsMiddleware`（刷新目录）、`SkillsSyncMiddleware`、`UserSkillsRestoreMiddleware`。<br>2. **主循环核心节点**：`model`（主模型推理）↔ `tools`（本地记忆/技能读工具，以及通过 **`task` 工具** 委派给子图）。<br>3. **工具环绕钩子**：`ShadowWriteShieldMiddleware`、`WriteIdempotencyMiddleware`、`ToolLoopGuardMiddleware`、`ToolCallLimitMiddleware`（`MAX_TOOL_CALLS=12`）。<br>4. **后置审查与归档钩子**：`HarnessPhaseMiddleware.after_model`、`SafeRubricMiddleware.after_agent`（含 **`@hook_config(can_jump_to=["model"])` 跳转能力**）、`ReviewExecutionGate.after_agent`、`MemoryUpdateMiddleware` / `MemoryConsolidationMiddleware`。 |
+| **子图 1（`procurement-analyst`）**<br>*(只读分析子图)* | 查库存/订单、联网比价（防 SSRF）、断网沙箱画 26 种中文图表与导出 | 1. **核心节点**：`model` ↔ `tools`（只读 ERP 工具 + `web_search/web_fetch` + `generate_chart/document/table_report`）。<br>2. **精简 3 安全中间件**：`ShadowWriteShieldMiddleware`、`WriteIdempotencyMiddleware`、`ToolLoopGuardMiddleware`（外加渐进技能目录工具）。<br>3. **特点**：0 写权限、无 `interrupt_on` 审批节点、无重型 `SafeRubricMiddleware`。 |
+| **子图 2（`procurement-order`）**<br>*(下单审批子图)* | 拟定采购单、改单、缺参补全、订单状态审批流转 | 1. **核心节点**：`model` ↔ `tools`（订单工具 + `request_order_info`）。<br>2. **精简 3 安全中间件**：`ShadowWriteShieldMiddleware`、`WriteIdempotencyMiddleware`、`ToolLoopGuardMiddleware`。<br>3. **审批中断节点（`HumanInTheLoopMiddleware`）**：命中 `interrupt_on`（`order_create`、`order_update`、`order_update_status`）或 `request_order_info` 时**挂起图状态并持久化进 `AsyncPostgresSaver`**，等待前端 `Command(resume=...)` 唤醒恢复。 |
+
+#### 2. 主图与子图之间流转的 `State` 是什么？
+
+- **主图流转的共享黑板**：由 LangGraph 核心 `messages`（`add_messages`）、DeepAgents `todos`、记忆与上下文槽位，以及 `HarnessPhaseState`（`src/agent/harness.py`）里通过 `Annotated[..., PrivateStateAttr]` 声明的 `_harness_rubric_source`、`_review_start`、`_review_write_attempted`、`_review_signals` 共同组成。
+- **主图 → 子图的隔离传参（防止中间废话污染主图）**：主 Agent 通过 `task` 工具按 `context_protocol` 把 `user_id`、`username`、`task_objective` 传给子图；子图内部有自己独立的局部 `messages` 跑完多轮网页抓取或沙箱调试后，**只把最终浓缩文本结果作为 `ToolMessage` 返回给主图**。
+
+#### 3. 采枢里全部 6 类真实跳转条件（Conditional Jumps & Interrupts）
+
+1. **主模型出边条件**：模型输出含 `tool_calls` → 跳 `tools` 节点（若工具名是 `task` 则进入对应子图 `Subgraph`）；无 `tool_calls` → 走出主循环进入 `after_agent` 阶段。
+2. **工具调用熔断条件**：命中 `ModelCallLimitMiddleware`、`ToolCallLimitMiddleware`（超过 12 次）或 `ToolLoopGuardMiddleware`（重复死循环）→ 阻断继续调工具，强制收敛返回。
+3. **子图隔离跳转条件**：主图按任务性质与员工岗位 RBAC 交集决定是否委派——分析/公网比价/画表进 `procurement-analyst`；下单/改单/审批进 `procurement-order`（库管员因岗位裁剪拿不到下单子图）。
+4. **人工审批中断与恢复（`interrupt_on` + `Command(resume=...)`）**：下单子图执行写操作前触发 `interrupt` 挂起保存 Checkpoint 并向前端推 `ApprovalCard`；员工在前端点“同意/改参/拒绝”后，`POST /api/chat/{thread_id}/resume` 带着 `Command(resume=...)` 从断点精确恢复。
+5. **影子流量写短路条件（`ShadowWriteShieldMiddleware`）**：若 `ContextVar` 处于 `shadow_execution_context()`，任何 `SHADOW_BLOCKED_WRITE_TOOLS` 写工具在 `wrap_tool_call` 直接短路返回假成功回执，**不往下跳真实 MCP/ERP，也不触发 HITL 弹窗**。
+6. **Harness 审查打回跳转（`@hook_config(can_jump_to=["model"])`）**：主 Agent 产出回答后，`SafeRubricMiddleware.after_agent` 调用 `grader_llm` 评审：
+   - 若返回 `satisfied`（或路由判定为 `SKIP` 无需审查）→ 放行结束（`__end__`）；
+   - 若返回 `needs_revision` 且未超 `max_review_iterations` → 通过 `jump_to=["model"]` **带着修改意见直接跳回主图 `model` 节点打回重做**！
+
+#### 4. 采枢主图与子图完整流转图
+
+```mermaid
+flowchart TD
+    StartNode["__start__ 入口<br/>(注入 JWT 员工身份 + RuntimeContext)"] --> PreHooks["前置中间件钩子<br/>SandboxHealth -> HarnessPhase(jev_router) -> WarmMemory -> ProgressiveSkills"]
+    PreHooks --> MainModel["主图 model 节点<br/>(procurement-main-agent)"]
+
+    MainModel -->|"无 tool_calls"| AfterAgent["后置审查门控<br/>SafeRubricMiddleware.after_agent"]
+    MainModel -->|"调本地只读工具<br/>(read_skill / memory)"| MainTools["主图 tools 节点"]
+    MainTools --> MainModel
+
+    MainModel -->|"task 委派: 分析/公网比价/画表"| AnalystSub["子图1: procurement-analyst<br/>(model <-> tools, 0写权限, 断网沙箱)"]
+    MainModel -->|"task 委派: 拟单/改单/审批"| OrderSub["子图2: procurement-order<br/>(model <-> tools, 0外网)"]
+
+    AnalystSub -->|"仅返回浓缩结论 ToolMessage"| MainModel
+
+    OrderSub -->|"命中 interrupt_on 或缺参"| HITL["HITL 挂起中断<br/>(存入 AsyncPostgresSaver, 推 ApprovalCard)"]
+    HITL -->|"前端 Command(resume=approve/edit/reject)"| OrderSub
+    OrderSub -->|"返回下单/审批结果 ToolMessage"| MainModel
+
+    AfterAgent -->|"needs_revision 且未超限<br/>can_jump_to=['model']"| MainModel
+    AfterAgent -->|"satisfied / SKIP 放行"| EndNode["__end__ 出口<br/>(写记忆归档 + 写入遥测 telemetry)"]
+```
