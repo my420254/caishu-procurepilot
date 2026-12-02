@@ -1,8 +1,9 @@
-# 标准化企业 ERP 对接契约、仿真靶机定位与单一 PostgreSQL 底座
+# 标准化外部 ERP 防腐契约、仿真靶机定位与单一 PostgreSQL 底座
 
-- **Status**: Accepted（其中原涉及“跨角色审批”之表述由 ADR-0002 明确纠正并收口）
+- **Status**: Accepted
 
-本系统的核心交付边界为「挂在企业既有 ERP 前面的 AI 采购副驾驶 + 标准 MCP 适配层」，而非替代甲方既有商业/自研 ERP（如金蝶、用友或科研院所物资系统）。确立三条基础架构边界：
-1. **防腐层适配架构 + 可替换靶机**：真实企业交付中，永远以**甲方既有 ERP（金蝶/用友/研究所物资系统）给出的真实接口文档为准**；`src/mcp_server/` 作为防腐适配层，负责将外部异构 ERP API 翻译为 Agent 稳定的 23 个原子工具（对接新 ERP 只需改 `src/mcp_server/` 映射层，Agent 核心零改动）。仓库提供的《ERP MCP 适配接入指南与默认 RESTful 参考契约》与内置 `erp-go` 仅作为默认参考实现与开箱演示/自动化测试靶机。
-2. **单一 PostgreSQL 持久化底座**：智能体侧会话、LangGraph 检查点（`AsyncPostgresSaver`）与三层记忆存储（`AsyncPostgresStore`）100% 收口至 PostgreSQL；彻底清退历史 MongoDB 兼容壳（`mongodb_store.py`）与过时流水账文档；同库部署仿真靶机时，通过 Schema 逻辑隔离智能体表（`public`）与仿真 ERP 业务表（`erp_sim`）。
-3. **隔离报表沙箱最小暴露与 Fail-Closed**：Docker 沙箱只挂载/同步 `src/skills/` 与图表产物目录，绝不打包上传后端源码；沙箱异常或安全策略失效时必须直接报错阻断，默认禁止回退 `LocalShellBackend` 宿主机裸跑。
+采枢（CaiShu）定位为「外挂在既有 ERP 前面的智能采购协同工作台 + 标准 MCP 防腐适配层」，绝不替代公司既有 ERP（如金蝶云星空、用友 BIP/NC 或院所物资系统）。确立三条不可逆架构边界：
+
+1. **防腐适配层 + 可替换仿真靶机**：真实交付永远以既有 ERP 的官方 API 与统一认证为准；`src/mcp_server/` 作为防腐层将异构 ERP 接口映射为稳定的 23 个业务工具（更换底层 ERP 只需改防腐映射层，Agent 编排核心不动）。仓库内置 `erp-go` 仅作为本地演示与 CI 集成测试仿真靶机。
+2. **单一 PostgreSQL 持久化底座**：会话历史、LangGraph 检查点（`AsyncPostgresSaver`）、三层工作记忆与轮次遥测统一存储于 PostgreSQL `public` Schema；本地同库运行 `erp-go` 靶机时，通过独立 `erp_sim` Schema 物理隔离，禁止 Python 侧跨 Schema 直查外部 ERP 表。
+3. **断网沙箱最小暴露与 Fail-Closed**：报表与图表脚本统一在预打包依赖与中文字体的断网 Docker 沙箱（`network_mode="none"`、只读根系统）中执行，仅同步公开 `src/skills/` 目录；沙箱不可用时直接报错阻断，默认严禁退回宿主机 Shell 执行。

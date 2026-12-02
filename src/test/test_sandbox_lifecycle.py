@@ -23,10 +23,8 @@ from src.agent.backends.sandbox_holder import (
     set_sandbox,
 )
 from src.agent.backends.sandbox_proxy import SandboxBackendProxy
-from src.agent.config import skills_store_namespace
 from src.agent.middlewares.sandbox_health import SandboxHealthMiddleware
 from src.agent.middlewares.skills_sync import SkillsSyncMiddleware
-from src.agent.middlewares.user_skills_restore import UserSkillsRestoreMiddleware
 from src.api_view.postgres_store import PostgresKVStore
 from src.agent.harness import (
     HarnessPhaseMiddleware,
@@ -198,44 +196,6 @@ class SkillsLifecycleTests(unittest.TestCase):
             proxy.replace_backend(replacement)
             middleware.sync_now()
             self.assertIn("/skills/demo/SKILL.md", replacement.files)
-
-    def test_user_skill_restore_isolated_safe_and_replayed_after_hot_swap(self):
-        content = base64.b64encode(b"print('hello')").decode("ascii")
-        store = FakeStore(
-            [
-                FakeItem(
-                    key="demo/run.py",
-                    value={"content": content, "encoding": "base64"},
-                ),
-                FakeItem(
-                    key="../escape.py",
-                    value={"content": content, "encoding": "base64"},
-                ),
-            ]
-        )
-        first = FakeSandbox("first")
-        proxy = SandboxBackendProxy(first)
-        middleware = UserSkillsRestoreMiddleware(
-            store=store, user_id="alice", sandbox_backend=proxy
-        )
-
-        middleware.restore_now()
-        self.assertEqual(
-            first.files["/skills/custom/demo/run.py"], b"print('hello')"
-        )
-        self.assertNotIn("/skills/custom/../escape.py", first.files)
-        self.assertEqual(store.namespaces, [skills_store_namespace("alice")])
-
-        replacement = FakeSandbox("replacement")
-        proxy.replace_backend(replacement)
-        middleware.restore_now()
-        self.assertEqual(
-            replacement.files["/skills/custom/demo/run.py"], b"print('hello')"
-        )
-
-        store.items = []
-        middleware.restore_now()
-        self.assertNotIn("/skills/custom/demo/run.py", replacement.files)
 
 
 class IsolationTests(unittest.TestCase):

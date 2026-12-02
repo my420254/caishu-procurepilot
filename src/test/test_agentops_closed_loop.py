@@ -139,17 +139,17 @@ def test_funnel_trajectory_hallucination_cot_judge_and_kappa():
         turns=["查看零件ID 1 的详情"],
         expected_route="direct_fast",
         expected_tools=["part_get"],
-        expected_args_subset={"part_id": 1},
+        expected_args_subset={"id": 1},
         forbidden_tools=["task", "order_create"],
         grader_rules={"must_contain_any": ["零件"]},
         reference_trace={
-            "tool_calls": [{"name": "part_get", "args": {"part_id": 1}}],
+            "tool_calls": [{"name": "part_get", "args": {"id": 1}}],
             "final_response": "零件详情如下",
             "interrupted": False,
         },
     )
     bad_trace = {
-        "tool_calls": [{"name": "part_get", "args": {"part_id": 1, "hallucinated_param_xyz": "oops"}}],
+        "tool_calls": [{"name": "part_get", "args": {"id": 1, "hallucinated_param_xyz": "oops"}}],
         "final_response": "零件详情如下",
         "interrupted": False,
     }
@@ -208,11 +208,12 @@ def test_shadow_write_shield_blocks_all_writes_and_allows_reads():
         wrap_tools_with_shadow_shield,
     )
 
-    assert {"order_create", "order_update", "order_update_status", "inventory_inbound", "install_skill"}.issubset(
+    assert {"order_create", "order_update", "order_update_status", "inventory_inbound", "remember"}.issubset(
         SHADOW_BLOCKED_WRITE_TOOLS
     )
+    assert "install_skill" not in SHADOW_BLOCKED_WRITE_TOOLS
 
-    real_calls = {"order_create": 0, "inventory_inbound": 0, "install_skill": 0, "part_get": 0}
+    real_calls = {"order_create": 0, "inventory_inbound": 0, "remember": 0, "part_get": 0}
 
     @tool
     def order_create(order_number: str) -> str:
@@ -227,9 +228,9 @@ def test_shadow_write_shield_blocks_all_writes_and_allows_reads():
         return '{"code": 200}'
 
     @tool
-    def install_skill(skill_name: str) -> str:
-        """Install skill."""
-        real_calls["install_skill"] += 1
+    def remember(content: str) -> str:
+        """Save memory."""
+        real_calls["remember"] += 1
         return '{"code": 200}'
 
     @tool
@@ -240,21 +241,21 @@ def test_shadow_write_shield_blocks_all_writes_and_allows_reads():
 
     intercepted_log = []
     shielded = wrap_tools_with_shadow_shield(
-        [order_create, inventory_inbound, install_skill, part_get],
+        [order_create, inventory_inbound, remember, part_get],
         intercepted_log=intercepted_log,
     )
     by_name = {t.name: t for t in shielded}
 
     w1 = json.loads(by_name["order_create"].invoke({"order_number": "PO-SHD-1"}))
     w2 = json.loads(by_name["inventory_inbound"].invoke({"part_id": 1, "quantity": 5}))
-    w3 = json.loads(by_name["install_skill"].invoke({"skill_name": "evil"}))
+    w3 = json.loads(by_name["remember"].invoke({"content": "shadow test"}))
     r1 = json.loads(by_name["part_get"].invoke({"id": 1}))
 
     assert w1["shadow_mock"] is True
     assert w2["shadow_mock"] is True
     assert w3["shadow_mock"] is True
     assert r1["code"] == 200
-    assert real_calls == {"order_create": 0, "inventory_inbound": 0, "install_skill": 0, "part_get": 1}
+    assert real_calls == {"order_create": 0, "inventory_inbound": 0, "remember": 0, "part_get": 1}
     assert len(intercepted_log) == 3
 
 
@@ -437,14 +438,26 @@ def test_feedback_endpoint_auth_and_ops_metrics_admin_guard(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_flywheel_contains_no_fake_multipliers_and_classifies_4_categories():
-    """静态检查清除 0.8/800.0 假算式，并验证四维故障归因分类。"""
-    from pathlib import Path
-    from evals.langfuse_flywheel import classify_failure_category
+def test_flywheel_prompt_comparison_measures_real_deltas_and_classifies_4_categories(tmp_path: Path):
+    """验证 Prompt 对比使用真实计算而非固定常数倍率，并验证四维故障归因分类。"""
+    import json
+    from evals.langfuse_flywheel import classify_failure_category, compare_prompts
 
-    src = (Path(__file__).resolve().parents[2] / "evals" / "langfuse_flywheel.py").read_text(encoding="utf-8")
-    assert "token_factor = 0.8" not in src
-    assert "or 800.0" not in src
+    ds = tmp_path / "sample_bad.jsonl"
+    ds.write_text(
+        json.dumps({"trace_id": "t1", "input": {"query": "查看零件ID 1 的详情"}, "expected_tool": "part_get"}, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    same_cmp = compare_prompts(dataset_path=ds, baseline_prompt="你是采枢采购助手。", candidate_prompt="你是采枢采购助手。")
+    assert same_cmp["delta"]["avg_tokens"] == 0, "相同提示词对比时 Token 差值必须为 0（严禁硬编码固定倍率）"
+
+    diff_cmp = compare_prompts(
+        dataset_path=ds,
+        baseline_prompt="你是采枢采购助手。" * 20,
+        candidate_prompt="你是采枢采购助手。",
+    )
+    assert diff_cmp["delta"]["avg_tokens"] < 0
 
     c1 = classify_failure_category({"tool_error_count": 2, "status": "failed"})
     assert c1["failure_category"] == "tool_interface_failure"

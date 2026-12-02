@@ -287,22 +287,33 @@ async def test_agent_loader_lru_eviction_respects_active_locks():
     agent_loader._store = object()
     agent_loader.max_sessions = 3
     agent_loader.evicted_count = 0
+    build_counts: dict[str, int] = {}
 
-    with patch.object(agent_loader, "_build_agent_for_user", side_effect=lambda uid, _un: f"agent-{uid}"):
+    def _stub_build(uid: str, *_args, **_kwargs) -> str:
+        build_counts[uid] = build_counts.get(uid, 0) + 1
+        return f"agent-{uid}-{build_counts[uid]}"
+
+    with patch.object(agent_loader, "_build_agent_for_user", side_effect=_stub_build):
         s1 = await agent_loader.get_session("u1")
-        s2 = await agent_loader.get_session("u2")
-        s3 = await agent_loader.get_session("u3")
+        await agent_loader.get_session("u2")
+        await agent_loader.get_session("u3")
 
-        # 给最老的 u1 上运行锁，并访问一次 u2 使其更新活跃顺序，此时空闲最久的是 u3 -> 错：顺序是 u1(locked), u3, u2
+        # 锁住 u1 并访问 u2 更新其最近使用顺序；插入 u4 时应跳过持锁的 u1 并淘汰最久未用的空闲会话 u3
         await s1.run_lock.acquire()
         try:
-            await agent_loader.get_session("u2")  # move u2 to MRU -> order: u1(locked), u3, u2
+            await agent_loader.get_session("u2")
             s4 = await agent_loader.get_session("u4")
             assert s4.user_id == "u4"
-            assert "u1" in agent_loader._sessions, "正在执行中的锁住会话绝不能被淘汰"
-            assert "u3" not in agent_loader._sessions, "最久未用且空闲的 u3 应被 LRU 淘汰"
-            assert len(agent_loader._sessions) == 3
             assert agent_loader.evicted_count == 1
+
+            # 通过公共接口验证：锁住的 u1 仍在缓存中（再次获取不会触发重建，返回原实例）
+            s1_again = await agent_loader.get_session("u1")
+            assert s1_again is s1
+            assert build_counts["u1"] == 1
+
+            # 被淘汰的 u3 再次获取时会触发重新构建
+            await agent_loader.get_session("u3")
+            assert build_counts["u3"] == 2
         finally:
             s1.run_lock.release()
 
@@ -314,12 +325,12 @@ def test_sandbox_fail_closed_by_default(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("ALLOW_UNSAFE_LOCAL_SHELL", raising=False)
     monkeypatch.delenv("ALLOW_UNSAFE_BASIC_SANDBOX", raising=False)
 
-    # 1. Docker 不可用时 create_main_agent 必须拒绝回退到 LocalShell
+    # 1. Docker 不可用时 create_main_agent 必须 Fail-Closed 报错阻断
     with patch("src.agent.backends.sandbox_manager.sandbox_manager.get_sandbox", side_effect=RuntimeError("docker down")):
-        with pytest.raises(RuntimeError, match="refusing unsafe LocalShell fallback"):
+        with pytest.raises(RuntimeError, match="Fail-Closed"):
             create_main_agent()
 
-    # 2. 安全参数建容器失败时 create_secure_sandbox 必须拒绝回退到无限制基础容器
+    # 2. 安全参数建容器失败时 create_secure_sandbox 必须 Fail-Closed 报错阻断
     class _FailingContainers:
         def get(self, _name):
             raise sandbox_setup.docker.errors.NotFound("missing")
@@ -327,7 +338,11 @@ def test_sandbox_fail_closed_by_default(monkeypatch: pytest.MonkeyPatch):
         def run(self, **_kwargs):
             raise RuntimeError("seccomp unsupported")
 
-    fake_client = SimpleNamespace(containers=_FailingContainers(), close=lambda: None)
+    fake_client = SimpleNamespace(
+        containers=_FailingContainers(),
+        images=SimpleNamespace(get=lambda *a, **k: None),
+        close=lambda: None,
+    )
     with patch.object(sandbox_setup.docker, "from_env", return_value=fake_client):
-        with pytest.raises(RuntimeError, match="refusing unsafe basic fallback"):
-            sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig(use_seccomp=False))
+        with pytest.raises(RuntimeError, match="Fail-Closed"):
+            sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig())

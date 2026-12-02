@@ -17,14 +17,12 @@ phases:
 
 # 评审器配置（由 RubricMiddleware 消费）
 review:
-  mode: auto                 # auto / always / never；auto 对简单对话跳过 grader
-  strategy: hybrid           # hybrid：明确场景规则，模糊场景模型；rules：兼容本地规则
-  router_provider: deepseek   # deepseek / jev；REVIEW_ROUTER_PROVIDER 环境变量优先
-  jev_min_confidence: 0.0     # 首版不额外调整置信阈值；只能在开发集调优，不在测试集调参
+  mode: auto                 # auto / always / never；auto 对问候与单跳只读查询跳过 grader
+  strategy: hybrid           # hybrid：确定性规则快筛 + 主模型轻量兜底；rules：纯本地规则
   router_timeout_seconds: 8  # 路由超时保守审查；独立调用最多一次，不自动重试
   max_iterations: 1          # 单次 rubric 最多评审迭代次数
   model: null                # 使用主 LLM；可覆盖为 provider:model
-  min_length: 50             # auto 模式下无触发关键词时，超过此长度视为复杂请求
+  min_length: 60             # auto 模式下无触发关键词时，超过此长度视为复杂请求
 
 # 任务类型识别关键词（用于自动选择 rubric）
 task_types:
@@ -51,7 +49,7 @@ rubrics:
     2. 对数据进行了清洗、汇总，提取出关键指标
     3. 按用户要求的格式输出分析结果，不强制完整报告
     4. 仅当用户要求图表时检查图表生成及类型适配
-    5. 分析结论有明确的数据支撑，采购建议可执行
+    5. 分析结论有明确的数据支撑，仅当用户明确要求时给出可执行的采购建议
 
   order: |
     1. 提取了完整的订单字段（orderNumber、orderDetail、数量、单价）

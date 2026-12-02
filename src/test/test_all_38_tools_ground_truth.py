@@ -24,14 +24,18 @@ from langgraph.types import Command
 from src.agent.backends.custom_opensandbox import CustomOpenSandbox
 from src.agent.backends.sandbox_holder import bind_sandbox, reset_sandbox, set_sandbox
 from src.agent.progressive_skills import SkillCatalog
-from src.agent.runtime_context import bind_runtime, reset_runtime
+from src.agent.runtime_context import (
+    bind_runtime,
+    bind_tool_call_context,
+    reset_runtime,
+    reset_tool_call_context,
+)
 from src.agent.tools import (
     chart_generator,
     document_generator,
     download_sandbox_file,
     hitl_tools,
     memory_tools,
-    skill_management,
     web_fetch,
     web_search,
 )
@@ -150,30 +154,43 @@ def test_all_38_tools_ground_truth_matrix(gt_sandbox, tmp_path: Path):
         before_qty = r_ig["data"]["currentQuantity"]
         tested_tools.add("inventory_get")
 
-        # 10. inventory_inbound (with DTM idempotency replay check)
+        # 10. inventory_inbound (with DTM idempotency replay check via X-Idempotency-Key header)
         in_req_id = f"gt-in-{run_id}"
-        r_in1 = _parse_json(await mcp_by_name["inventory_inbound"].ainvoke({
-            "part_id": 1, "quantity": 2, "request_id": in_req_id
-        }))
-        assert r_in1["code"] == 200
-        assert r_in1["data"]["currentQuantity"] == before_qty + 2
-        r_in2 = _parse_json(await mcp_by_name["inventory_inbound"].ainvoke({
-            "part_id": 1, "quantity": 2, "request_id": in_req_id
-        }))
-        assert r_in2["code"] == 200
-        assert r_in2["data"]["currentQuantity"] == before_qty + 2  # idempotent!
+        tc_tok = bind_tool_call_context(in_req_id)
+        try:
+            r_in1 = _parse_json(await mcp_by_name["inventory_inbound"].ainvoke({
+                "part_id": 1, "quantity": 2,
+            }))
+            assert r_in1["code"] == 200
+            assert r_in1["data"]["currentQuantity"] == before_qty + 2
+            r_in2 = _parse_json(await mcp_by_name["inventory_inbound"].ainvoke({
+                "part_id": 1, "quantity": 2,
+            }))
+            assert r_in2["code"] == 200
+            assert r_in2["data"]["currentQuantity"] == before_qty + 2  # idempotent!
+        finally:
+            reset_tool_call_context(tc_tok)
         tested_tools.add("inventory_inbound")
 
-        # 11. inventory_outbound (restore + oversell protection)
+        # 11. inventory_outbound (restore + oversell protection via X-Idempotency-Key header)
         out_req_id = f"gt-out-{run_id}"
-        r_out1 = _parse_json(await mcp_by_name["inventory_outbound"].ainvoke({
-            "part_id": 1, "quantity": 2, "request_id": out_req_id
-        }))
+        tc_tok = bind_tool_call_context(out_req_id)
+        try:
+            r_out1 = _parse_json(await mcp_by_name["inventory_outbound"].ainvoke({
+                "part_id": 1, "quantity": 2,
+            }))
+        finally:
+            reset_tool_call_context(tc_tok)
         assert r_out1["code"] == 200
         assert r_out1["data"]["currentQuantity"] == before_qty
-        r_oversell = _parse_json(await mcp_by_name["inventory_outbound"].ainvoke({
-            "part_id": 1, "quantity": 999999, "request_id": f"gt-over-{run_id}"
-        }))
+
+        tc_tok = bind_tool_call_context(f"gt-over-{run_id}")
+        try:
+            r_oversell = _parse_json(await mcp_by_name["inventory_outbound"].ainvoke({
+                "part_id": 1, "quantity": 999999,
+            }))
+        finally:
+            reset_tool_call_context(tc_tok)
         assert r_oversell["code"] != 200
         tested_tools.add("inventory_outbound")
 
@@ -235,38 +252,46 @@ def test_all_38_tools_ground_truth_matrix(gt_sandbox, tmp_path: Path):
         assert r_ostat["data"]["orderCount"] >= 84 and r_ostat["data"]["totalAmount"] > 0
         tested_tools.add("order_statistics")
 
-        # 21. order_create (idempotent replay + created_by tracking)
+        # 21. order_create (idempotent replay + X-User-Id header tracking)
         gt_order_no = f"PO-GT-{run_id}"
-        r_oc = _parse_json(await mcp_by_name["order_create"].ainvoke({
-            "order_number": gt_order_no,
-            "items": [{"part_id": 1, "quantity": 2, "unit_price": 2680.0}],
-            "created_by": "buyer_zhang",
-            "remark": "GT38基准测试单",
-        }))
-        assert r_oc["code"] == 200
-        assert r_oc["data"]["status"] == 0
-        new_order_id = r_oc["data"]["id"]
-        tested_tools.add("order_create")
+        mcp_store = InMemoryStore()
+        buyer_tok = bind_runtime("buyer_zhang", mcp_store)
+        try:
+            r_oc = _parse_json(await mcp_by_name["order_create"].ainvoke({
+                "order_number": gt_order_no,
+                "items": [{"part_id": 1, "quantity": 2, "unit_price": 2680.0}],
+                "remark": "GT36基准测试单",
+            }))
+            assert r_oc["code"] == 200
+            assert r_oc["data"]["status"] == 0
+            new_order_id = r_oc["data"]["id"]
+            tested_tools.add("order_create")
 
-        # 22. order_update
-        r_ou = _parse_json(await mcp_by_name["order_update"].ainvoke({
-            "id": new_order_id,
-            "items": [{"part_id": 1, "quantity": 3, "unit_price": 2680.0}],
-            "remark": "GT38改单校验",
-        }))
-        assert r_ou["code"] == 200
-        assert float(r_ou["data"]["totalAmount"]) == 8040.0
-        tested_tools.add("order_update")
+            # 22. order_update
+            r_ou = _parse_json(await mcp_by_name["order_update"].ainvoke({
+                "id": new_order_id,
+                "items": [{"part_id": 1, "quantity": 3, "unit_price": 2680.0}],
+                "remark": "GT36改单校验",
+            }))
+            assert r_ou["code"] == 200
+            assert float(r_ou["data"]["totalAmount"]) == 8040.0
+            tested_tools.add("order_update")
 
-        # 23. order_update_status (SoD self-approval blocked -> cross-user approval succeeds)
-        r_self_approve = _parse_json(await mcp_by_name["order_update_status"].ainvoke({
-            "id": new_order_id, "status": 1, "operator_id": "buyer_zhang"
-        }))
-        assert r_self_approve["code"] == 403, f"SoD must block self-approval, got: {r_self_approve}"
+            # 23. order_update_status (SoD self-approval blocked via X-User-Id -> cross-user succeeds)
+            r_self_approve = _parse_json(await mcp_by_name["order_update_status"].ainvoke({
+                "id": new_order_id, "status": 1,
+            }))
+            assert r_self_approve["code"] == 403, f"SoD must block self-approval, got: {r_self_approve}"
+        finally:
+            reset_runtime(buyer_tok)
 
-        r_cross_approve = _parse_json(await mcp_by_name["order_update_status"].ainvoke({
-            "id": new_order_id, "status": 1, "operator_id": "approver_chen"
-        }))
+        approver_tok = bind_runtime("approver_chen", mcp_store)
+        try:
+            r_cross_approve = _parse_json(await mcp_by_name["order_update_status"].ainvoke({
+                "id": new_order_id, "status": 1,
+            }))
+        finally:
+            reset_runtime(approver_tok)
         assert r_cross_approve["code"] == 200
         assert r_cross_approve["data"]["status"] == 1
         tested_tools.add("order_update_status")
@@ -395,27 +420,9 @@ def test_all_38_tools_ground_truth_matrix(gt_sandbox, tmp_path: Path):
             assert "2600-2800" in ws_res
         tested_tools.add("web_search")
 
-        # 34 & 35. install_skill + list_user_skills
-        zip_buf = io.BytesIO()
-        with zipfile.ZipFile(zip_buf, "w") as zf:
-            zf.writestr("gt-demo-skill/SKILL.md", "---\nname: gt-demo-skill\ndescription: demo\nversion: 1.0.0\n---\n# GT\n")
-        fake_zip_resp = MagicMock(status_code=200, content=zip_buf.getvalue())
-        with (
-            patch.object(web_fetch, "validate_public_http_url", return_value=None),
-            patch.object(web_fetch, "_safe_http_get", return_value=fake_zip_resp),
-            patch.object(web_fetch, "SKILLS_DIR", tmp_path / "host_skills"),
-        ):
-            inst_res = web_fetch.install_skill.invoke({"url": "https://example.org/gt-demo-skill.zip", "skill_name": "gt-demo-skill"})
-            assert "安装成功" in inst_res or "✅" in inst_res
-        tested_tools.add("install_skill")
-
-        user_skills_res = skill_management.list_user_skills.invoke({})
-        assert "gt-demo-skill" in user_skills_res
-        tested_tools.add("list_user_skills")
-
-        # 36, 37, 38. SkillCatalog tools: list_skills, read_skill, read_skill_resource
+        # 34, 35, 36. SkillCatalog tools: list_skills, read_skill, read_skill_resource
         repo_root = Path(__file__).resolve().parents[2]
-        catalog = SkillCatalog(repo_root / "src" / "skills", store=store, user_id=uid)
+        catalog = SkillCatalog(repo_root / "src" / "skills")
         l_tool, r_tool, res_tool = catalog.tools()
         assert "procurement-analysis" in l_tool.invoke({"query": "procurement", "limit": 10})
         tested_tools.add("list_skills")
@@ -432,12 +439,12 @@ def test_all_38_tools_ground_truth_matrix(gt_sandbox, tmp_path: Path):
         reset_sandbox(sbx_tok)
         set_sandbox(None, uid)
 
-    expected_38 = set(mcp_by_name.keys()) | {
-        "request_order_info", "read_memory", "remember", "list_user_skills",
+    expected_36 = set(mcp_by_name.keys()) | {
+        "request_order_info", "read_memory", "remember",
         "generate_chart", "generate_document", "generate_table_report",
         "download_sandbox_file", "list_sandbox_files",
-        "web_search", "web_fetch", "install_skill",
+        "web_search", "web_fetch",
         "list_skills", "read_skill", "read_skill_resource",
     }
-    assert len(expected_38) == 38
-    assert tested_tools == expected_38, f"Missing tested tools: {expected_38 - tested_tools}"
+    assert len(expected_36) == 36
+    assert tested_tools == expected_36, f"Missing tested tools: {expected_36 - tested_tools}"

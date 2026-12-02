@@ -79,11 +79,7 @@ def _validate_output_format(config: dict) -> bool:
 
 
 def build_output_contract_prompt(config: dict) -> str:
-    """根据 output_format 生成输出契约提示词（注入子Agent system_prompt）。
-
-    使 YAML 中声明的输出结构成为子Agent必须遵守的显式契约，
-    并由主Agent的 RubricMiddleware 依据评审标准对子Agent输出做校验。
-    """
+    """根据 output_format 生成输出契约提示词（支持按需自适应模式与严格模式）。"""
     output_format = _get_output_format(config)
     if output_format is None:
         return ""
@@ -91,20 +87,29 @@ def build_output_contract_prompt(config: dict) -> str:
     fmt_type = output_format.get("type", "structured_report")
     sections = output_format.get("sections", [])
     fmt = output_format.get("format", "markdown")
+    adaptive = bool(output_format.get("adaptive", False))
 
     if not sections:
         return ""
 
+    if adaptive:
+        lines = [
+            "\n\n## 输出组织指引（按需自适应）",
+            f"请围绕用户实际问题以 `{fmt}` 格式组织输出（类型：`{fmt_type}`），可用模块如下：",
+        ]
+        for i, section in enumerate(sections, 1):
+            lines.append(f"{i}. **{section}**")
+        lines.append(
+            "仅当用户明确要求图表、导出文件或采购建议时才包含对应模块；未要求时保持精炼，绝不因省略可选模块触发返工。"
+        )
+        return "\n".join(lines)
+
     lines = [
-        "\n\n## 输出契约（必须严格遵守）",
-        f"你的最终返回结果必须符合以下结构化契约（类型：{fmt_type}，格式：{fmt}）：",
+        "\n\n## 输出结构要求",
+        f"请以 `{fmt}` 格式返回操作结果（类型：`{fmt_type}`），涵盖以下关键要素：",
     ]
     for i, section in enumerate(sections, 1):
         lines.append(f"{i}. **{section}**")
-
-    lines.append(
-        "主Agent 将依据此契约对你的输出进行校验；缺失任一 section 将被视为不合格并触发返工。"
-    )
     return "\n".join(lines)
 
 
@@ -216,17 +221,13 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool], role:
             if not pattern_name:
                 continue
 
-            # 匹配优先级：精确 > 分组前缀（order -> order_create）> 子串（旧行为兜底）
-            # 直接用子串会让 "order" 命中 "reorder_item" 这类意外包含该片段的工具，
-            # 导致子Agent 拿到不该有的写权限，因此收敛为按 _ 边界的前缀匹配。
+            # 仅允许精确名称匹配或分组前缀匹配（如 order -> order_create），严禁子串模糊匹配防越权挂载
             hits = [t for t in all_tools if getattr(t, "name", "") == pattern_name]
             if not hits:
                 hits = [
                     t for t in all_tools
                     if str(getattr(t, "name", "")).startswith(pattern_name + "_")
                 ]
-            if not hits:
-                hits = [t for t in all_tools if pattern_name in str(getattr(t, "name", ""))]
 
             if not hits:
                 agent_logger.warning(

@@ -39,6 +39,12 @@ def validate_production_env(env: Mapping[str, str] | None = None) -> str:
         dsn = str(source.get("POSTGRES_DSN") or source.get("ERP_DSN") or "").strip()
         if not dsn or ":123456@" in dsn or ":postgres@127.0.0.1" in dsn:
             raise RuntimeError(f"APP_ENV={app_env} requires strong non-default POSTGRES_DSN")
+        mcp_token = str(source.get("MCP_INTERNAL_TOKEN") or "").strip()
+        if len(mcp_token) < 16:
+            raise RuntimeError(f"APP_ENV={app_env} requires MCP_INTERNAL_TOKEN with length >= 16")
+        erp_token = str(source.get("ERP_API_TOKEN") or "").strip()
+        if len(erp_token) < 16:
+            raise RuntimeError(f"APP_ENV={app_env} requires ERP_API_TOKEN with length >= 16")
     return app_env
 
 # 环境变量读取优先级：POSTGRES_DSN > ERP_DSN > 本地默认连接串（供开发与集成测试兜底）

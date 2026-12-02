@@ -1,11 +1,12 @@
 """
 库存管理 MCP 工具
-inventory_warning / inventory_page / inventory_check / inventory_inbound / inventory_outbound
+inventory_warning / inventory_page / inventory_check / inventory_inbound / inventory_outbound / inventory_get
 """
+from __future__ import annotations
 
 from fastmcp import FastMCP
 
-from ..http_base import compact_json, erp_client
+from ..http_base import compact_json, current_mcp_request_context, erp_client
 
 
 def register_inventory_tools(mcp: FastMCP):
@@ -62,30 +63,30 @@ def register_inventory_tools(mcp: FastMCP):
     async def inventory_inbound(
         part_id: int,
         quantity: int,
-        warehouse_location: str = None,
-        request_id: str = None,
+        warehouse_location: str | None = None,
     ) -> str:
-        """执行入库操作。相同 request_id 的重试只入库一次。
+        """执行入库操作（幂等键由运行时请求头 X-Idempotency-Key 自动注入，相同调用重试仅入库一次）。
 
         Args:
-            part_id: 零件ID（必填）.
+            part_id: 零件ID（必填）
             quantity: 入库数量（必填，>0）
             warehouse_location: 仓库位置（可选）
-            request_id: 本次入库的幂等号。运行时会写入当前工具调用 ID，不用自行填写。
 
         Returns:
             操作结果JSON
         """
+        req_user_id, req_idem_key, _ = current_mcp_request_context()
         params = {
             "partId": part_id,
             "quantity": quantity,
             "warehouseLocation": warehouse_location,
-            "requestId": request_id or None,
+            "requestId": req_idem_key or None,
         }
         result = await erp_client.post(
             "/api/inventory/inbound",
             params=params,
-            idempotency_key=request_id,
+            idempotency_key=req_idem_key,
+            user_id=req_user_id,
         )
         return compact_json(result)
 
@@ -93,27 +94,27 @@ def register_inventory_tools(mcp: FastMCP):
     async def inventory_outbound(
         part_id: int,
         quantity: int,
-        request_id: str = None,
     ) -> str:
-        """执行出库操作。相同 request_id 的重试只出库一次。
+        """执行出库操作（幂等键由运行时请求头 X-Idempotency-Key 自动注入，相同调用重试仅出库一次）。
 
         Args:
             part_id: 零件ID（必填）
             quantity: 出库数量（必填，>0）
-            request_id: 本次出库的幂等号。运行时会写入当前工具调用 ID，不用自行填写。
 
         Returns:
             操作结果JSON
         """
+        req_user_id, req_idem_key, _ = current_mcp_request_context()
         params = {
             "partId": part_id,
             "quantity": quantity,
-            "requestId": request_id or None,
+            "requestId": req_idem_key or None,
         }
         result = await erp_client.post(
             "/api/inventory/outbound",
             params=params,
-            idempotency_key=request_id,
+            idempotency_key=req_idem_key,
+            user_id=req_user_id,
         )
         return compact_json(result)
 

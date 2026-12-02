@@ -65,18 +65,31 @@ checks 只选当前用户要求涉及的检查项，不额外要求图表。reas
 """
 
 
+_SINGLE_HOP_EXCLUSION_RE = re.compile(
+    r"建议|方案|分析|比较|对比|统计|趋势|汇总|计算|生成|画|绘制|图表|柱状图|折线图|饼图|雷达图|"
+    r"导出|下载|报告|报表|下单|创建|新增|修改|更新|删除|入库|出库|补货|审批|审核|"
+    r"复核|审查|验收|为什么|原因|以及|并且|同时|然后|并给出|再把|"
+    r"第[一二三四五六七八九十\d]+家|刚才|上次|这家|那家|继续|沿用"
+)
+
+_SINGLE_HOP_LOOKUP_RE = re.compile(
+    r"库存|预警|盘点|库位|安全库存|零件|物料|型号|规格|单价|编码|账期|评级|信用|交期|"
+    r"供应商|订单|采购单|状态|有多少|是多少|查一下|查询|搜索|看看|列出|查看|详情|列表|有哪些|"
+    r"\bPO-[A-Za-z0-9\-]+\b|\b[A-Z]{2,}-[A-Z0-9\-]+\b",
+    re.IGNORECASE,
+)
+
+
 def plain_lookup(text: str) -> bool:
-    """一次只读查询不送审查。审查会再打一轮模型，也容易把短表打回成长文。"""
-    if re.search(r"什么是|是什么|请解释|解释一下", text):
+    """单跳确定性只读查询直接免审（SKIP），避免额外一轮 Grader 调用与短表被误打回。"""
+    cleaned = str(text or "").strip()
+    if not cleaned or len(cleaned) > 60:
         return False
-    if re.search(
-        r"建议|分析|比较|对比|统计|计算|生成|导出|下单|入库|出库|补货|报告|审批|修改|删除|为什么|以及|并且|并给出",
-        text,
-    ):
+    if re.search(r"什么是|是什么|请解释|解释一下", cleaned):
         return False
-    if len(text) > 40:
+    if _SINGLE_HOP_EXCLUSION_RE.search(cleaned):
         return False
-    return re.search(r"库存|预警|有多少|查一下|查询|看看|列出|查看|详情|列表|有哪些", text) is not None
+    return _SINGLE_HOP_LOOKUP_RE.search(cleaned) is not None
 
 
 def turn_start(messages):

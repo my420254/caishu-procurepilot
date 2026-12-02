@@ -56,8 +56,6 @@ _ALLOWED_TOOL_NAMES = {
     "generate_chart",
     "web_search",
     "web_fetch",
-    "install_skill",
-    "list_user_skills",
     "download_sandbox_file",
     "list_sandbox_files",
     "generate_document",

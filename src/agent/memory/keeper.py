@@ -340,12 +340,12 @@ class MemoryKeeper:
     # ============================================================
 
     def load_preferences(self) -> Dict[str, Any]:
-        """读取 WARM 投影里的偏好字典（旧命名空间，语义已改为投影/缓存）。"""
+        """读取 WARM 投影里的偏好字典。"""
         if not self.available:
             return {}
         try:
             raw = self._store.get(
-                ns.legacy_preferences_ns(self.user_id), ns.LEGACY_PREFERENCES_KEY
+                ns.preferences_ns(self.user_id), ns.PREFERENCES_DOC_KEY
             )
         except Exception:
             return {}
@@ -357,8 +357,8 @@ class MemoryKeeper:
             return
         try:
             self._store.put(
-                ns.legacy_preferences_ns(self.user_id),
-                ns.LEGACY_PREFERENCES_KEY,
+                ns.preferences_ns(self.user_id),
+                ns.PREFERENCES_DOC_KEY,
                 dict(preferences or {}),
             )
         except Exception:
@@ -576,33 +576,6 @@ class MemoryKeeper:
 
         result["forgotten"] = self.forget(now=now)
         return result
-
-    # ============================================================
-    # 迁移
-    # ============================================================
-
-    def migrate_legacy_preferences(self) -> int:
-        """把旧命名空间里的偏好补建为语义记忆（幂等，重复调用无副作用）。
-
-        只有当某个**稳定偏好 key** 已经存在时才跳过该 key 的迁移；
-        不能因为 semantic 下有别的条目（比如 remember 写的自定义记忆）
-        就整体放弃——那会让老用户的存量偏好永远迁不过来。
-        """
-        if not self.available:
-            return 0
-        existing_keys = {item.key for item in self.list_items(SEMANTIC)}
-        legacy = self.load_preferences()
-        created = 0
-        for field in STABLE_PREFERENCE_KEYS:
-            if field in existing_keys:
-                continue
-            if field in legacy and legacy[field]:
-                if self.upsert_semantic(
-                    field, str(legacy[field]), confidence=0.6,
-                    evidence="迁移自历史偏好", source={"migrated": True},
-                ):
-                    created += 1
-        return created
 
     # ============================================================
     # 调试视图

@@ -1,24 +1,17 @@
-"""可选的文本向量化与余弦相似度计算（支持 BM25 + Embedding 双路 RRF 召回）。
-
-设计原则：
-1. 纯标准库实现余弦相似度，保证离线核心单测零外部依赖。
-2. 仅当配置了 ``EMBEDDING_API_KEY``（及可选 ``EMBEDDING_API_BASE`` / ``EMBEDDING_MODEL``）时
-   才发起 HTTP 请求；未配置时返回 ``None``，由调用方自动使用 BM25 单路。
-3. 外部向量接口异常时显式记录 WARNING 并降级为 BM25，绝不伪造随机或零向量充数。
-"""
+"""可选的文本向量化与余弦相似度计算（支持同步与原生异步双通道，支持 BM25 + Embedding 双路 RRF 召回）。"""
 from __future__ import annotations
 
 import logging
 import math
 import os
-from typing import List, Optional, Protocol, Sequence
+from typing import Any, List, Optional, Protocol, Sequence
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
 
 class EmbeddingProvider(Protocol):
-    """向量化提供方协议（便于生产对接 OpenAI/兼容接口与测试注入确定性桩）。"""
-
     model_name: str
 
     def embed_one(self, text: str) -> Optional[List[float]]:
@@ -26,7 +19,6 @@ class EmbeddingProvider(Protocol):
 
 
 def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
-    """计算两个同维向量的余弦相似度（维度不匹配或零向量返回 0.0）。"""
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
     dot = 0.0
@@ -43,8 +35,19 @@ def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
     return dot / (math.sqrt(norm_a) * math.sqrt(norm_b))
 
 
+def _parse_embedding_json(payload: Any, model_name: str) -> Optional[List[float]]:
+    data = (payload or {}).get("data") or []
+    if not data or not isinstance(data[0], dict):
+        logger.warning("Embedding API returned empty data for model=%s", model_name)
+        return None
+    vec = data[0].get("embedding")
+    if not isinstance(vec, list) or not vec:
+        return None
+    return [float(x) for x in vec]
+
+
 class OpenAICompatibleEmbeddingProvider:
-    """基于标准 OpenAI Embeddings 协议（/embeddings）的向量化客户端。"""
+    """标准 OpenAI Embeddings 协议客户端（同时提供同步 embed_one 与异步非阻塞 aembed_one）。"""
 
     def __init__(
         self,
@@ -53,44 +56,56 @@ class OpenAICompatibleEmbeddingProvider:
         api_key: str,
         model_name: str,
         timeout_seconds: float = 5.0,
+        transport: Any = None,
     ) -> None:
         self.api_base = api_base.rstrip("/")
         self.api_key = api_key.strip()
         self.model_name = model_name.strip()
         self.timeout_seconds = max(0.5, float(timeout_seconds))
+        self.transport = transport
 
     def embed_one(self, text: str) -> Optional[List[float]]:
         clean = (text or "").strip()
         if not clean or not self.api_key or not self.api_base:
             return None
         try:
-            import httpx
-
-            resp = httpx.post(
-                f"{self.api_base}/embeddings",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={"model": self.model_name, "input": clean},
-                timeout=self.timeout_seconds,
-            )
-            resp.raise_for_status()
-            data = resp.json().get("data") or []
-            if not data or not isinstance(data[0], dict):
-                logger.warning("Embedding API returned empty data for model=%s", self.model_name)
-                return None
-            vec = data[0].get("embedding")
-            if not isinstance(vec, list) or not vec:
-                return None
-            return [float(x) for x in vec]
+            with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
+                resp = client.post(
+                    f"{self.api_base}/embeddings",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"model": self.model_name, "input": clean},
+                )
+                resp.raise_for_status()
+                return _parse_embedding_json(resp.json(), self.model_name)
         except Exception as exc:
             logger.warning("Embedding API failed (%s); falling back to BM25", exc)
             return None
 
+    async def aembed_one(self, text: str) -> Optional[List[float]]:
+        clean = (text or "").strip()
+        if not clean or not self.api_key or not self.api_base:
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout_seconds, transport=self.transport) as client:
+                resp = await client.post(
+                    f"{self.api_base}/embeddings",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"model": self.model_name, "input": clean},
+                )
+                resp.raise_for_status()
+                return _parse_embedding_json(resp.json(), self.model_name)
+        except Exception as exc:
+            logger.warning("Async Embedding API failed (%s); falling back to BM25", exc)
+            return None
+
 
 def get_default_embedder() -> Optional[OpenAICompatibleEmbeddingProvider]:
-    """根据环境变量构建默认向量化器；未配置密钥时返回 None。"""
     enabled = str(os.getenv("MEMORY_HYBRID_ENABLED", "true") or "true").strip().lower()
     if enabled in {"0", "false", "no", "off"}:
         return None

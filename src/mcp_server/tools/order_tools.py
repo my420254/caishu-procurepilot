@@ -9,7 +9,7 @@ from typing import Optional
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field, ValidationError
 
-from ..http_base import compact_json, erp_client
+from ..http_base import compact_json, current_mcp_request_context, erp_client
 
 
 class OrderItemInput(BaseModel):
@@ -83,10 +83,8 @@ def register_order_tools(mcp: FastMCP):
         total_amount: float | None = None,
         status: int = 0,
         remark: str | None = None,
-        request_id: str | None = None,
-        created_by: str | None = None,
     ) -> str:
-        """创建采购订单（强类型结构化入参，自动汇总金额并透传幂等键）。
+        """创建采购订单（强类型结构化入参，自动汇总金额；制单人与幂等键由运行时请求头隐式注入）。
 
         Args:
             order_number: 订单编号（必填，如 PO20261125001）
@@ -94,19 +92,18 @@ def register_order_tools(mcp: FastMCP):
             total_amount: 订单总金额（可选，未传时自动按明细数量*单价汇总）
             status: 初始状态，默认 0（待审核）
             remark: 订单备注（可选）
-            request_id: 幂等键（运行时自动注入稳定 tool_call_id，无需手动填写）
-            created_by: 制单人 user_id（运行时自动注入，用于 SoD 防自审自批）
 
         Returns:
             创建结果紧凑 JSON，包含订单 ID 和完整订单信息
         """
+        req_user_id, req_idem_key, _ = current_mcp_request_context()
         payload, err = _build_order_payload(
             order_number=order_number,
             items=items,
             total_amount=total_amount,
             status=status,
             remark=remark,
-            created_by=created_by,
+            created_by=req_user_id,
             require_order_number=True,
         )
         if err is not None:
@@ -114,8 +111,8 @@ def register_order_tools(mcp: FastMCP):
         result = await erp_client.post(
             "/api/orders/create",
             json_data=payload,
-            idempotency_key=request_id or order_number,
-            user_id=created_by,
+            idempotency_key=req_idem_key or order_number,
+            user_id=req_user_id,
         )
         return compact_json(result)
 
@@ -141,6 +138,7 @@ def register_order_tools(mcp: FastMCP):
         """
         if id <= 0:
             return compact_json({"code": 400, "message": "id 必须大于 0", "data": None})
+        req_user_id, req_idem_key, _ = current_mcp_request_context()
         payload, err = _build_order_payload(
             order_number=order_number,
             items=items,
@@ -150,7 +148,12 @@ def register_order_tools(mcp: FastMCP):
         )
         if err is not None:
             return compact_json(err)
-        result = await erp_client.put(f"/api/orders/update/{id}", json_data=payload)
+        result = await erp_client.put(
+            f"/api/orders/update/{id}",
+            json_data=payload,
+            idempotency_key=req_idem_key,
+            user_id=req_user_id,
+        )
         return compact_json(result)
 
     @mcp.tool()
@@ -264,21 +267,21 @@ def register_order_tools(mcp: FastMCP):
     async def order_update_status(
         id: int,
         status: int,
-        operator_id: str | None = None,
     ) -> str:
-        """更新订单状态（支持透传审批人 operator_id 执行 SoD 防自审自批校验）。
+        """更新订单状态（审批人身份由运行时请求头隐式透传以执行 SoD 防自审自批校验）。
 
         Args:
             id: 订单ID
             status: 新状态：0=待审核,1=已审核,2=已发货,3=已收货,4=已完成
-            operator_id: 操作人 user_id（运行时自动注入，用于 SoD 防自批校验）
 
         Returns:
             操作结果紧凑 JSON
         """
+        req_user_id, req_idem_key, _ = current_mcp_request_context()
         result = await erp_client.patch(
             f"/api/orders/update-status/{id}",
             params={"status": status},
-            user_id=operator_id,
+            idempotency_key=req_idem_key,
+            user_id=req_user_id,
         )
         return compact_json(result)

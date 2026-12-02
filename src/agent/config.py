@@ -56,9 +56,9 @@ POSTGRES_DSN = get_env(
     get_env("ERP_DSN", "postgresql://postgres:123456@127.0.0.1:15432/erp"),
 )
 
-# ============ MCP Server 配置 ============
-MCP_SERVER_URL = get_env("MCP_SERVER_URL", "http://localhost:9000")
-MCP_SSE_URL = f"{MCP_SERVER_URL}/sse"
+# ============ MCP Server 配置（官方单端点 Streamable HTTP） ============
+MCP_SERVER_URL = get_env("MCP_SERVER_URL", "http://localhost:9000").rstrip("/")
+MCP_HTTP_URL = f"{MCP_SERVER_URL}/mcp"
 
 # ============ 沙箱配置 ============
 # 默认使用预打包依赖与中文字体的断网镜像（基于 python:3.11-slim + Dockerfile.sandbox 构建）
@@ -77,17 +77,7 @@ SANDBOX_HEALTH_CHECK_INTERVAL_SECONDS = get_env_int(
 )
 
 # ============ Store 命名空间 ============
-# 持久化前缀：按用户 ID 拆分命名空间，避免不同用户安装的自定义 Skill 互相覆盖或串读
-SKILLS_STORE_NAMESPACE = ("persisted-skills",)
-PREFERENCES_STORE_NAMESPACE = ("user-preferences",)
-
-
-def skills_store_namespace(user_id: str) -> tuple[str, str]:
-    """返回指定用户自定义 Skill 在 Store 中的隔离命名空间元组。
-
-    安全边界：每个用户拥有独立的 `(prefix, user_id)` 命名空间，防止跨用户越权读取或污染。
-    """
-    return (*SKILLS_STORE_NAMESPACE, user_id)
+PREFERENCES_STORE_NAMESPACE = ("memories",)
 
 # ============ Agent 配置 ============
 # 防止模型死循环或过度调用工具导致资源耗尽的安全上限
@@ -150,7 +140,6 @@ PROCUREMENT_ONLY_CUSTOM_TOOLS: frozenset[str] = frozenset({
     "request_order_info",
     "web_search",
     "web_fetch",
-    "install_skill",
 })
 
 # 任务级主从隔离（路线 B / CaMeL 防间接提示词注入）：
@@ -187,11 +176,10 @@ ROLE_CUSTOM_TOOL_DENYLIST: dict[str, frozenset[str]] = {
     "admin": frozenset(),
 }
 
-# 仓管员与未知角色仅可见仓储补货与报表/技能管理类内置 Skill（隐藏比价/抓网页报价技能）
+# 仓管员与未知角色仅可见仓储补货与报表生成内置 Skill（隐藏比价/抓网页报价技能）
 WAREHOUSE_BUILTIN_SKILLS: frozenset[str] = frozenset({
     "inventory-optimizer",
     "report-generator",
-    "skill-management",
 })
 
 ROLE_BUILTIN_SKILL_ALLOWLIST: dict[str, frozenset[str] | None] = {
@@ -235,5 +223,4 @@ INTERRUPT_ON_TOOLS = {
     "part_create": {"allowed_decisions": ["approve", "edit", "reject"]},
     "supplier_create": {"allowed_decisions": ["approve", "edit", "reject"]},
     "supplier_update_status": {"allowed_decisions": ["approve", "reject"]},
-    "install_skill": {"allowed_decisions": ["approve", "reject"]},
 }

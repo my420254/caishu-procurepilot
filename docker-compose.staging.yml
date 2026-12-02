@@ -8,6 +8,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-caishu_erp}
     volumes:
       - caishu_staging_pg:/var/lib/postgresql/data
+    expose:
+      - "5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-caishu} -d ${POSTGRES_DB:-caishu_erp}"]
       interval: 5s
@@ -26,9 +28,10 @@ services:
       ERP_DSN: postgresql://${POSTGRES_USER:-caishu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-caishu_erp}?sslmode=disable
       ERP_PG_SCHEMA: erp_sim
       ERP_HTTP_ADDR: ":8081"
+      ERP_API_TOKEN: ${ERP_API_TOKEN:?ERP_API_TOKEN must be >=16 chars in staging}
       REDIS_ADDR: ""
-    ports:
-      - "8081:8081"
+    expose:
+      - "8081"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/readyz || exit 1"]
       interval: 10s
@@ -46,15 +49,39 @@ services:
     command: ["python", "-m", "src.mcp_server.server_main"]
     environment:
       ERP_BASE_URL: http://erp-go:8081
+      ERP_API_TOKEN: ${ERP_API_TOKEN:?ERP_API_TOKEN must be >=16 chars in staging}
+      MCP_INTERNAL_TOKEN: ${MCP_INTERNAL_TOKEN:?MCP_INTERNAL_TOKEN must be >=16 chars in staging}
       MCP_HOST: 0.0.0.0
       MCP_PORT: "9000"
-    ports:
-      - "9000:9000"
+      MCP_PATH: /mcp
+    expose:
+      - "9000"
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/sse', timeout=2)\" || exit 0"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/healthz || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    container_name: caishu-staging-docker-proxy
+    environment:
+      CONTAINERS: "1"
+      EXEC: "1"
+      IMAGES: "1"
+      POST: "1"
+      INFO: "1"
+      PING: "1"
+      VOLUMES: "0"
+      PRIVILEGED: "0"
+      SWARM: "0"
+      SECRETS: "0"
+      NETWORKS: "0"
+      SERVICES: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    expose:
+      - "2375"
 
   backend:
     build:
@@ -67,22 +94,25 @@ services:
       erp-go:
         condition: service_healthy
       mcp-server:
+        condition: service_healthy
+      docker-socket-proxy:
         condition: service_started
     stop_grace_period: 20s
     environment:
       APP_ENV: staging
       WEB_AUTH_REQUIRED: "true"
       WEB_AUTH_SECRET: ${WEB_AUTH_SECRET:?WEB_AUTH_SECRET must be >=16 chars in staging}
+      MCP_INTERNAL_TOKEN: ${MCP_INTERNAL_TOKEN:?MCP_INTERNAL_TOKEN must be >=16 chars in staging}
+      ERP_API_TOKEN: ${ERP_API_TOKEN:?ERP_API_TOKEN must be >=16 chars in staging}
       ALLOW_UNSAFE_LOCAL_SHELL: "false"
       GRACEFUL_SHUTDOWN_TIMEOUT_SECONDS: "15"
       POSTGRES_DSN: postgresql://${POSTGRES_USER:-caishu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-caishu_erp}
       ERP_BASE_URL: http://erp-go:8081
       MCP_SERVER_URL: http://mcp-server:9000
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     ports:
       - "8010:8010"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8010/readyz || exit 1"]
       interval: 10s

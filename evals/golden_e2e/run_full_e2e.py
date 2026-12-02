@@ -62,8 +62,7 @@ async def discover_capabilities() -> dict[str, set[str]]:
     from src.agent.tools.download_sandbox_file import download_sandbox_file, list_sandbox_files
     from src.agent.tools.hitl_tools import request_order_info
     from src.agent.tools.memory_tools import read_memory, remember
-    from src.agent.tools.skill_management import list_user_skills
-    from src.agent.tools.web_fetch import install_skill, web_fetch
+    from src.agent.tools.web_fetch import web_fetch
     from src.agent.tools.web_search import web_search
     from src.agent.progressive_skills import SkillCatalog
     from src.mcp_server.tools.inventory_tools import register_inventory_tools
@@ -86,14 +85,12 @@ async def discover_capabilities() -> dict[str, set[str]]:
         list_sandbox_files.name,
         read_memory.name,
         remember.name,
-        list_user_skills.name,
         web_search.name,
         web_fetch.name,
-        install_skill.name,
         request_order_info.name,
     }
 
-    skill_catalog = SkillCatalog(ROOT / "src" / "skills", user_id="golden_eval")
+    skill_catalog = SkillCatalog(ROOT / "src" / "skills")
     skill_tools = {t.name for t in skill_catalog.tools()}
     custom_tools.update(skill_tools)
 

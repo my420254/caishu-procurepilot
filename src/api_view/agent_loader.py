@@ -104,12 +104,9 @@ class AgentLoader:
     ) -> AgentSession:
         """获取用户独享的 (user_id, role, variant) Agent 会话，实现 RBAC 与多版本 A/B 物理隔离。"""
         await self._ensure_resources()
-        role = role or "buyer"
+        role = (role or "buyer").strip() or "buyer"
         variant = (variant or "control_v1").strip() or "control_v1"
-        if variant == "control_v1":
-            session_key = user_id if role == "buyer" else f"{user_id}:{role}"
-        else:
-            session_key = f"{user_id}:{role}:{variant}"
+        session_key = f"{user_id}:{role}:{variant}"
 
         if self._sessions_lock is None:
             self._sessions_lock = asyncio.Lock()
@@ -127,19 +124,9 @@ class AgentLoader:
                     self._sessions.move_to_end(session_key)
                     return existing
 
-            if variant == "control_v1":
-                if role == "buyer":
-                    agent = await asyncio.to_thread(
-                        self._build_agent_for_user, user_id, username
-                    )
-                else:
-                    agent = await asyncio.to_thread(
-                        self._build_agent_for_user, user_id, username, role
-                    )
-            else:
-                agent = await asyncio.to_thread(
-                    self._build_agent_for_user, user_id, username, role, variant
-                )
+            agent = await asyncio.to_thread(
+                self._build_agent_for_user, user_id, username, role, variant
+            )
             session = AgentSession(
                 user_id=user_id,
                 username=username,

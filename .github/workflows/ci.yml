@@ -1,4 +1,4 @@
-name: CaiShu CI Gate
+name: CaiShu CI/CD Pipeline
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main, master]
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: cicd-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: erp-go/go.mod
+          cache-dependency-path: erp-go/go.sum
       - name: Run erp-go tests with race detector
         working-directory: erp-go
         env:
@@ -64,6 +65,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: erp-go/go.mod
+          cache-dependency-path: erp-go/go.sum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -76,31 +78,55 @@ jobs:
           pip install pytest pytest-asyncio
       - name: Build offline sandbox Docker image
         run: docker build -f Dockerfile.sandbox -t erp-sandbox:latest .
-      - name: Start erp-go simulator & FastMCP server
+      - name: Start erp-go & Streamable HTTP MCP server with zero-trust tokens
         env:
           ERP_DSN: postgresql://caishu:ci_pg_password_2026@127.0.0.1:15432/erp?sslmode=disable
           ERP_PG_SCHEMA: erp_sim
           REDIS_ADDR: ""
           ERP_BASE_URL: http://127.0.0.1:8081
+          ERP_API_TOKEN: ci_erp_internal_token_2026_abcdef
+          MCP_INTERNAL_TOKEN: ci_mcp_internal_token_2026_abcdef
         run: |
           nohup bash -c 'cd erp-go && go run ./cmd/server' > /tmp/erp-go.log 2>&1 &
+          ERP_READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8081/readyz; then break; fi
+            if curl -fsS http://127.0.0.1:8081/readyz > /dev/null; then
+              ERP_READY=1
+              break
+            fi
             sleep 1
           done
+          if [ "$ERP_READY" -ne 1 ]; then
+            cat /tmp/erp-go.log || true
+            exit 1
+          fi
+
           nohup python -m src.mcp_server.server_main > /tmp/mcp.log 2>&1 &
-          sleep 3
+          MCP_READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9000/healthz > /dev/null; then
+              MCP_READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$MCP_READY" -ne 1 ]; then
+            cat /tmp/mcp.log || true
+            exit 1
+          fi
       - name: Run full zero-ignore pytest suite
         env:
           POSTGRES_DSN: postgresql://caishu:ci_pg_password_2026@127.0.0.1:15432/erp
           ERP_BASE_URL: http://127.0.0.1:8081
           MCP_SERVER_URL: http://127.0.0.1:9000
+          ERP_API_TOKEN: ci_erp_internal_token_2026_abcdef
+          MCP_INTERNAL_TOKEN: ci_mcp_internal_token_2026_abcdef
           WEB_AUTH_REQUIRED: "true"
           WEB_AUTH_SECRET: ci_test_signing_secret_key_2026_abcdef
           SANDBOX_WARM_POOL_SIZE: "0"
           DEEPSEEK_API_KEY: dummy-ci-offline-key
         run: python -m pytest
-      - name: Validate 38 tools, 9 skills & AgentOps Release Gate
+      - name: Validate 36 tools, 8 skills & AgentOps Release Gate
         env:
           POSTGRES_DSN: postgresql://caishu:ci_pg_password_2026@127.0.0.1:15432/erp
           WEB_AUTH_SECRET: ci_test_signing_secret_key_2026_abcdef
@@ -125,13 +151,108 @@ jobs:
           npx tsc --noEmit
           npm run build
 
-  docker-compose-validate:
-    name: Validate Staging Compose & Dockerfiles
+  docker-staging-build:
+    name: Validate Staging Compose & Build Production Images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - name: Validate docker-compose.staging.yml
         env:
           POSTGRES_PASSWORD: ci_staging_strong_pw_2026
           WEB_AUTH_SECRET: ci_staging_secret_key_minimum_16_chars
+          MCP_INTERNAL_TOKEN: ci_staging_mcp_token_minimum_16_chars
+          ERP_API_TOKEN: ci_staging_erp_token_minimum_16_chars
         run: docker compose -f docker-compose.staging.yml config -q
+      - name: Build backend / mcp-server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.backend
+          push: false
+          load: true
+          tags: caishu-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build erp-go image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./erp-go
+          file: ./erp-go/Dockerfile
+          push: false
+          load: true
+          tags: caishu-erp-go:ci
+          cache-from: type=gha,scope=erp-go
+          cache-to: type=gha,mode=max,scope=erp-go
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          load: true
+          tags: caishu-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  publish-ghcr:
+    name: Publish Immutable Images to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - erp-go-race
+      - python-and-release-gate
+      - frontend-build
+      - docker-staging-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Lowercase repository owner & short SHA
+        id: meta
+        run: |
+          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-12)
+          echo "owner=${OWNER_LC}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push caishu-backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.backend
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/caishu-backend:sha-${{ steps.meta.outputs.sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/caishu-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Push caishu-erp-go image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./erp-go
+          file: ./erp-go/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/caishu-erp-go:sha-${{ steps.meta.outputs.sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/caishu-erp-go:latest
+          cache-from: type=gha,scope=erp-go
+          cache-to: type=gha,mode=max,scope=erp-go
+      - name: Push caishu-frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/caishu-frontend:sha-${{ steps.meta.outputs.sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/caishu-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend

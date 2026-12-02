@@ -21,7 +21,6 @@ class WarmMemoryMiddleware(AgentMiddleware):
         if self._store is not None:
             try:
                 keeper = MemoryKeeper(self._store, self._user_id)
-                keeper.migrate_legacy_preferences()
                 brief = keeper.build_warm_brief()[:4000] or brief
             except Exception as exc:
                 middleware_logger.warning(f"Warm memory unavailable: {exc}")

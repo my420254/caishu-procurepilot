@@ -186,7 +186,7 @@ drain_tracker = GracefulDrainTracker()
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     app_env = validate_production_env()
-    web_logger.info(f"Starting CaiShu (ProcurePilot) Web Server (APP_ENV={app_env})...")
+    web_logger.info(f"Starting CaiShu Web Server (APP_ENV={app_env})...")
     drain_tracker.reset()
     stop_event = asyncio.Event()
     maintenance_task = None
@@ -215,8 +215,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="采枢 CaiShu (ProcurePilot) — 企业级 AI 采购副驾驶 API",
-    description="挂载于金蝶/用友等外部 ERP（本地由 erp-go 提供标准仿真靶机）之前的智能采购协同 API。",
+    title="采枢（CaiShu）— 智能采购协同工作台 API",
+    description="连接企业标准 ERP（本地由 erp-go 提供仿真服务）的智能采购协同工作台 API。",
     version="1.2.0",
     lifespan=lifespan,
 )
@@ -318,9 +318,19 @@ async def auth_login(payload: LoginRequest):
 
     erp_base = get_env("ERP_BASE_URL", "http://127.0.0.1:8081").strip() or "http://127.0.0.1:8081"
     erp_url = f"{erp_base.rstrip('/')}/api/auth/login"
+    erp_token = get_env("ERP_API_TOKEN", "").strip()
+    erp_headers = (
+        {"Authorization": erp_token if erp_token.lower().startswith("bearer ") else f"Bearer {erp_token}"}
+        if erp_token
+        else None
+    )
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.post(erp_url, json={"username": username, "password": payload.password})
+            resp = await client.post(
+                erp_url,
+                json={"username": username, "password": payload.password},
+                headers=erp_headers,
+            )
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"外部 ERP 认证服务不可达: {exc}") from exc
 
@@ -404,7 +414,7 @@ async def download_file(
 
 @app.get("/")
 async def root():
-    return {"message": "采枢 CaiShu (ProcurePilot) — 企业级 AI 采购副驾驶 API", "version": "1.2.0"}
+    return {"message": "采枢（CaiShu）— 智能采购协同工作台 API", "version": "1.2.0"}
 
 
 @app.get("/healthz")

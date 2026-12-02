@@ -26,7 +26,11 @@ def test_sandbox_workspace_allows_exec_for_c_extensions():
 
         def run(self, **kwargs):
             captured.update(kwargs)
-            self.created = SimpleNamespace(id="fake", status="running", exec_run=lambda *a, **k: (0, b""))
+            self.created = SimpleNamespace(
+                id="fake",
+                status="running",
+                exec_run=lambda *a, **k: SimpleNamespace(exit_code=0, output=(b"Python 3.11\n", b"")),
+            )
             return self.created
 
     fake_client = SimpleNamespace(
@@ -35,7 +39,7 @@ def test_sandbox_workspace_allows_exec_for_c_extensions():
         close=lambda: None,
     )
     with patch.object(sandbox_setup.docker, "from_env", return_value=fake_client):
-        sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig(use_seccomp=False))
+        sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig())
     tmpfs = captured.get("tmpfs") or {}
     assert "/workspace" in tmpfs, f"expected /workspace in tmpfs, got {tmpfs}"
     assert "noexec" not in tmpfs["/workspace"], f"/workspace must allow exec, got {tmpfs['/workspace']}"
@@ -80,7 +84,7 @@ def test_web_fetch_strip_html_uses_bs4():
 def test_skill_catalog_excludes_references_and_unrelated_docs():
     from src.agent.progressive_skills import SkillCatalog
 
-    entries, _warnings = SkillCatalog(ROOT / "src" / "skills").entries()
+    entries = SkillCatalog(ROOT / "src" / "skills").entries()
     ids = {e["id"] for e in entries}
     assert not any("pdf-image-text-extractor" in i for i in ids)
     assert not any("chart_params" in i for i in ids)

@@ -98,11 +98,11 @@ func NewWithAuth(svc *erp.Service, c *cache.Cache, rps float64, apiToken string)
 	r.GET("/readyz", api.readiness)
 	r.GET("/health", api.readiness)
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
-	r.POST("/api/auth/login", api.limitWrite, api.authLogin)
+	r.POST("/api/auth/login", api.requireAPIAuth, api.limitWrite, api.authLogin)
 
-	// /api 分组挂载写接口 Bearer 鉴权与按 IP 限流双重防护中间件（共 23 个业务接口）。
+	// /api 分组挂载全业务接口 Bearer 鉴权（读写统一零信任门禁）与按 IP 写限流双重防护中间件（共 23 个业务接口）。
 	g := r.Group("/api")
-	g.Use(api.requireAuthForWrites, api.limitWrite)
+	g.Use(api.requireAPIAuth, api.limitWrite)
 	g.GET("/parts/get/:id", api.partGet)
 	g.GET("/parts/search", api.partSearch)
 	g.GET("/parts/supplier/:id", api.partBySupplier)
@@ -222,9 +222,9 @@ func (a *API) readiness(c *gin.Context) {
 	ok(c, gin.H{"status": "up", "db": "ready"})
 }
 
-// requireAuthForWrites 对写方法强制校验 Bearer Token（当未配置 apiToken 时放行，兼容无鉴权本地测试模式）。
-func (a *API) requireAuthForWrites(c *gin.Context) {
-	if a.apiToken == "" || !isWriteMethod(c.Request.Method) {
+// requireAPIAuth 对所有 /api 业务接口强制校验 Bearer Token（当未配置 apiToken 时放行，兼容无鉴权本地单测模式）。
+func (a *API) requireAPIAuth(c *gin.Context) {
+	if a.apiToken == "" {
 		c.Next()
 		return
 	}
@@ -632,7 +632,11 @@ func (a *API) stock(c *gin.Context, sign int) {
 		fail(c, 400, "partId and quantity > 0 are required")
 		return
 	}
-	view, err := a.svc.ChangeStock(partID, sign*qty, c.Query("warehouseLocation"), c.Query("requestId"))
+	reqID := strings.TrimSpace(c.Query("requestId"))
+	if reqID == "" {
+		reqID = strings.TrimSpace(c.GetHeader("X-Idempotency-Key"))
+	}
+	view, err := a.svc.ChangeStock(partID, sign*qty, c.Query("warehouseLocation"), reqID)
 	if err == nil {
 		a.cache.Del(c.Request.Context(),
 			"erp:inventory:warning",

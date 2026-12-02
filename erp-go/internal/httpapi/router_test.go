@@ -240,27 +240,30 @@ func TestEnterpriseAuthMetricsHealthAndPostgresBarrier(t *testing.T) {
 		}
 	}
 
-	// 2. Auth bypass & negative cases on write endpoints, while GET stays open
-	getReq := httptest.NewRequest(http.MethodGet, "/api/parts/page", nil)
-	getRec := httptest.NewRecorder()
-	h.ServeHTTP(getRec, getReq)
-	if getRec.Code != http.StatusOK {
-		t.Fatalf("GET without auth expected 200, got %d", getRec.Code)
-	}
-
+	// 2. Zero-trust API auth gate: both GET and write endpoints require valid Bearer token when apiToken is set
 	for _, tc := range []struct {
 		name   string
 		method string
 		path   string
 		auth   string
 	}{
+		{"missing_header_get", http.MethodGet, "/api/parts/page", ""},
+		{"wrong_token_get", http.MethodGet, "/api/parts/page", "Bearer wrong-token"},
 		{"missing_header_post", http.MethodPost, "/api/suppliers/create", ""},
 		{"wrong_token_post", http.MethodPost, "/api/suppliers/create", "Bearer wrong-token"},
 		{"empty_bearer_patch", http.MethodPatch, "/api/suppliers/update-status/1", "Bearer "},
 		{"no_bearer_prefix_put", http.MethodPut, "/api/orders/update/1", "erp-secret-token"},
 	} {
-		req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(`{"supplierCode":"S-999","name":"Test"}`))
-		req.Header.Set("Content-Type", "application/json")
+		var bodyBuf *bytes.Buffer
+		if tc.method == http.MethodGet {
+			bodyBuf = bytes.NewBuffer(nil)
+		} else {
+			bodyBuf = bytes.NewBufferString(`{"supplierCode":"S-999","name":"Test"}`)
+		}
+		req := httptest.NewRequest(tc.method, tc.path, bodyBuf)
+		if tc.method != http.MethodGet {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		if tc.auth != "" {
 			req.Header.Set("Authorization", tc.auth)
 		}
@@ -269,6 +272,14 @@ func TestEnterpriseAuthMetricsHealthAndPostgresBarrier(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s expected 401, got %d body=%s", tc.name, rec.Code, rec.Body.String())
 		}
+	}
+
+	okGetReq := httptest.NewRequest(http.MethodGet, "/api/parts/page", nil)
+	okGetReq.Header.Set("Authorization", "Bearer erp-secret-token")
+	okGetRec := httptest.NewRecorder()
+	h.ServeHTTP(okGetRec, okGetReq)
+	if okGetRec.Code != http.StatusOK {
+		t.Fatalf("GET with valid Bearer expected 200, got %d", okGetRec.Code)
 	}
 
 	// 3. Valid Bearer token succeeds & triggers 429 rate limit on burst overflow (rps=1.0 => burst=2)
@@ -296,7 +307,14 @@ func TestEnterpriseAuthMetricsHealthAndPostgresBarrier(t *testing.T) {
 	pgHandler := NewWithAuth(svc, nil, 0, "pg-secret")
 	orderNum := "PO-PG-CONC-1"
 
-	partSearch := call(t, pgHandler, http.MethodGet, "/api/parts/search?name=伺服电机", nil)
+	psReq := httptest.NewRequest(http.MethodGet, "/api/parts/search?name=伺服电机", nil)
+	psReq.Header.Set("Authorization", "Bearer pg-secret")
+	psRec := httptest.NewRecorder()
+	pgHandler.ServeHTTP(psRec, psReq)
+	var partSearch map[string]any
+	if err := json.Unmarshal(psRec.Body.Bytes(), &partSearch); err != nil {
+		t.Fatalf("partSearch decode: %v", err)
+	}
 	part := partSearch["data"].([]any)[0].(map[string]any)
 	orderBody, _ := json.Marshal(map[string]any{
 		"orderNumber": orderNum,

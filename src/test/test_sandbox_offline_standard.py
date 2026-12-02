@@ -14,15 +14,29 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def test_dockerfile_sandbox_prebakes_packages_and_fonts():
-    dockerfile = ROOT / "Dockerfile.sandbox"
-    assert dockerfile.exists(), "Dockerfile.sandbox must exist"
-    text = dockerfile.read_text(encoding="utf-8")
-    assert "FROM python:3.11-slim" in text
-    assert "matplotlib" in text
-    assert "pandas" in text
-    assert "numpy" in text
-    assert "fonts-wqy-microhei" in text
+def test_sandbox_image_actually_runs_offline_with_prebaked_packages_and_cjk_fonts():
+    """实跑断网容器验证 erp-sandbox:latest 已预装科学计算库与中文字体（测真实镜像产物而非搜 Dockerfile 文本）。"""
+    import subprocess
+
+    res = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "erp-sandbox:latest",
+            "sh",
+            "-c",
+            "python3 -c 'import matplotlib, pandas, numpy; print(\"PKGS_OK\")' && fc-list :lang=zh",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res.returncode == 0, f"Offline sandbox runtime check failed: {res.stderr}"
+    assert "PKGS_OK" in res.stdout
+    assert res.stdout.strip().count("\n") >= 1, "Expected pre-installed CJK font in fc-list :lang=zh"
 
 
 def test_sandbox_defaults_to_prebaked_image_and_offline_network(monkeypatch: pytest.MonkeyPatch):

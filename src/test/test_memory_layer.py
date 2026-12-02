@@ -198,7 +198,7 @@ def test_namespace_normalization():
     assert episodic_ns("alice") == ("memories", "alice", "episodic")
     assert ns.procedural_ns("alice") == ("memories", "alice", "procedural")
     assert ns.org_policies_ns() == ("memories", "org", "policies")
-    assert ns.legacy_preferences_ns("alice") == ("user-preferences", "alice")
+    assert ns.preferences_ns("alice") == ("memories", "alice", "preferences")
 
     info = ns.parse(semantic_ns("alice"))
     assert info["is_memory"] and not info["is_org"] and info["type"] == "semantic"
@@ -494,34 +494,6 @@ def test_keeper_without_store_is_noop():
     assert keeper.available is False
     assert keeper.build_warm_brief() == ""
     assert keeper.search("x") == []
-
-
-@test
-def test_legacy_migration_is_idempotent():
-    store = FakeStore()
-    store.put(("user-preferences", "u1"), "preferences", {"preferred_chart_type": "pie"})
-
-    keeper = MemoryKeeper(store, "u1")
-    assert keeper.migrate_legacy_preferences() == 1
-    assert keeper.active_semantic("preferred_chart_type").content == "pie"
-
-    assert keeper.migrate_legacy_preferences() == 0
-
-
-@test
-def test_migration_not_blocked_by_unrelated_semantic():
-    """回归：semantic 下存在与偏好无关的条目时，迁移不应被整体跳过。"""
-    store = FakeStore()
-    store.put(("user-preferences", "u9"), "preferences", {"preferred_chart_type": "pie"})
-    keeper = MemoryKeeper(store, "u9")
-
-    # 用户先用 remember 写了一条自定义语义记忆（key 不是稳定偏好键）
-    keeper.upsert_semantic("预算上限", "单笔采购不超过 50 万")
-
-    assert keeper.migrate_legacy_preferences() == 1
-    assert keeper.active_semantic("preferred_chart_type").content == "pie"
-    assert keeper.active_semantic("预算上限").content == "单笔采购不超过 50 万"
-    assert keeper.migrate_legacy_preferences() == 0
 
 
 @test

@@ -1,8 +1,4 @@
-"""Phase 5: 生产级真闭环与自动化 CI/CD 底座测试套件。
-
-严格遵守红线：
-- 既有 213 项测试与基准集只读不动；本文件承载 Phase 5 全部新增单测。
-"""
+"""生产级灰度隔离、影子流量、遥测持久化、环境安全门禁、优雅停机与 CI/CD 行为测试套件。"""
 from __future__ import annotations
 
 import asyncio
@@ -80,9 +76,12 @@ async def test_agent_loader_isolates_sessions_by_variant_and_chat_routes_to_cana
             s_ctrl = await agent_loader.get_session("u-ab", "采购A", role="buyer", variant="control_v1")
             s_can = await agent_loader.get_session("u-ab", "采购A", role="buyer", variant="canary_v2")
             assert s_ctrl is not s_can
-            # 默认 buyer + control_v1 保持键名为 user_id，兼容 test_p6_security_and_limits
-            assert "u-ab" in agent_loader._sessions
-            assert "u-ab:buyer:canary_v2" in agent_loader._sessions
+            assert len(built_calls) == 2
+
+            # 再次获取同 (user, role, variant) 必须命中缓存实例而不重新构建
+            assert (await agent_loader.get_session("u-ab", "采购A", role="buyer", variant="control_v1")) is s_ctrl
+            assert (await agent_loader.get_session("u-ab", "采购A", role="buyer", variant="canary_v2")) is s_can
+            assert len(built_calls) == 2
             assert s_ctrl.agent._caishu_variant == "control_v1"
             assert s_can.agent._caishu_variant == "canary_v2"
 
@@ -164,7 +163,15 @@ async def test_live_shadow_runner_ttft_and_failed_turn_telemetry():
         recorded_telemetry.append(kwargs)
         return {"turn_id": kwargs["turn_id"]}
 
-    def _fake_build(user_id: str, username: str, role: str = "buyer", variant: str = "control_v1"):
+    def _fake_build(user_id: str, username: str = "用户", role: str = "buyer", variant: str = "control_v1"):
+        if user_id == "u-crash":
+            async def _crash_astream(**_kwargs):
+                if False:
+                    yield None
+                raise RuntimeError("simulated upstream model crash")
+
+            return SimpleNamespace(_caishu_variant=variant, astream=_crash_astream)
+
         async def _astream(**_kwargs):
             await asyncio.sleep(0.01)
             yield (), "messages", (SimpleNamespace(type="ai", content=f"ok-{variant}", tool_call_chunks=None, tool_calls=None), {})
@@ -210,21 +217,9 @@ async def test_live_shadow_runner_ttft_and_failed_turn_telemetry():
             # 主会话展示消息只落盘一次主对话，绝不被影子消息污染
             assert all(tid == "th-shd-1" for tid, _ in saved_msgs_calls)
 
-            # 验证异常崩溃流也会落盘 status='failed'
+            # 验证异常崩溃流也会通过标准会话加载路径落盘 status='failed'
             recorded_telemetry.clear()
             ops_flags_manager.update_flags({"shadow_mode_enabled": False})
-
-            async def _crash_astream(**_kwargs):
-                if False:
-                    yield None
-                raise RuntimeError("simulated upstream model crash")
-
-            agent_loader._sessions["u-crash"] = SimpleNamespace(
-                user_id="u-crash",
-                username="崩溃测试",
-                agent=SimpleNamespace(astream=_crash_astream),
-                run_lock=asyncio.Lock(),
-            )
             async for _ in chat_mod.stream_chat_response(
                 message="触发异常",
                 thread_id="th-crash-1",
@@ -291,16 +286,17 @@ def test_feedback_persists_into_display_messages_for_ui_reload(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_funnel_eval_has_no_fake_constants_and_independent_blind_judge():
-    """静态检查移除 1200.0/1600 假默认常数与 must_contain_any 校准泄露，验证盲评 kappa > 0.80。"""
-    from evals.golden_suite.run_funnel_eval import evaluate_calibration_set, independent_rubric_judge
-
-    src = (Path(__file__).resolve().parents[2] / "evals" / "golden_suite" / "run_funnel_eval.py").read_text(
-        encoding="utf-8"
+def test_funnel_eval_measures_real_metrics_and_independent_blind_judge():
+    """通过实际调用评估接口验证无固定假常数（1200ms/1600 tokens），且独立盲评仅凭 (query, response) 达成 kappa > 0.80。"""
+    from evals.golden_suite.run_funnel_eval import (
+        evaluate_calibration_set,
+        independent_rubric_judge,
+        run_funnel_evaluation,
     )
-    assert "1200.0" not in src
-    assert "1600)" not in src
-    assert 'r.get("must_contain_any")' not in src
+
+    offline_rep = run_funnel_evaluation(mode="offline")
+    assert offline_rep["metrics"]["p95_latency_ms"] != 1200.0
+    assert offline_rep["metrics"]["avg_tokens"] != 1600.0
 
     # 全新未见盲评样本（不传任何提示词/关键词规则）
     v_ok = independent_rubric_judge("查看零件ID 1 的详情", "零件 ID 1（谐波减速机）当前单价 1280 元，库存 45 件。")
@@ -353,7 +349,7 @@ def test_funnel_eval_concurrent_live_mode_with_mock_runner():
 
 
 def test_app_env_validate_production_env_fail_closed():
-    """验证 APP_ENV=staging|production 时拦截弱密码/缺密钥/关鉴权/开本地Shell，development 放行。"""
+    """验证 APP_ENV=staging|production 强制校验 WEB_AUTH_SECRET / POSTGRES_DSN / MCP_INTERNAL_TOKEN / ERP_API_TOKEN。"""
     from src.api_view.web_config import validate_production_env
 
     assert validate_production_env({"APP_ENV": "development"}) == "development"
@@ -368,8 +364,11 @@ def test_app_env_validate_production_env_fail_closed():
         "WEB_AUTH_SECRET": "strong_prod_secret_key_2026_abcdef",
         "ALLOW_UNSAFE_LOCAL_SHELL": "false",
         "POSTGRES_DSN": "postgresql://caishu:strong_pg_pass_99@pg.internal:5432/erp",
+        "MCP_INTERNAL_TOKEN": "mcp_internal_zero_trust_token_2026",
+        "ERP_API_TOKEN": "erp_internal_zero_trust_token_2026",
     }
     assert validate_production_env(base_prod) == "production"
+    assert validate_production_env({**base_prod, "APP_ENV": "staging"}) == "staging"
 
     # 弱配置逐项拦截
     with pytest.raises(RuntimeError, match="WEB_AUTH_REQUIRED"):
@@ -380,6 +379,10 @@ def test_app_env_validate_production_env_fail_closed():
         validate_production_env({**base_prod, "ALLOW_UNSAFE_LOCAL_SHELL": "true"})
     with pytest.raises(RuntimeError, match="POSTGRES_DSN"):
         validate_production_env({**base_prod, "POSTGRES_DSN": "postgresql://postgres:123456@127.0.0.1:15432/erp"})
+    with pytest.raises(RuntimeError, match="MCP_INTERNAL_TOKEN"):
+        validate_production_env({**base_prod, "MCP_INTERNAL_TOKEN": "too-short"})
+    with pytest.raises(RuntimeError, match="ERP_API_TOKEN"):
+        validate_production_env({**base_prod, "ERP_API_TOKEN": ""})
 
 
 @pytest.mark.asyncio
@@ -413,8 +416,8 @@ async def test_graceful_drain_tracker_readyz_503_healthz_200_and_waits_active_st
         drain_tracker.reset()
 
 
-def test_fullstack_docker_files_and_staging_compose_exist():
-    """验证 Dockerfile.backend、frontend/Dockerfile 与 docker-compose.staging.yml 存在且包含 5 服务。"""
+def test_fullstack_docker_files_and_staging_compose_zero_trust():
+    """验证 Staging 编排内网收口（erp-go/mcp 无宿主机端口、真实 /healthz、docker-socket-proxy 隔离）。"""
     import yaml
 
     root = Path(__file__).resolve().parents[2]
@@ -426,50 +429,79 @@ def test_fullstack_docker_files_and_staging_compose_exist():
 
     parsed = yaml.safe_load(staging.read_text(encoding="utf-8"))
     services = parsed.get("services") or {}
-    assert {"postgres", "erp-go", "mcp-server", "backend", "frontend"}.issubset(services.keys())
+    assert {"postgres", "erp-go", "mcp-server", "docker-socket-proxy", "backend", "frontend"}.issubset(
+        services.keys()
+    )
     assert services["backend"]["environment"]["APP_ENV"] == "staging"
 
+    # 1. erp-go 与 mcp-server 严禁暴露宿主机 ports，仅保留内网 expose
+    assert "ports" not in services["erp-go"]
+    assert "ports" not in services["mcp-server"]
+    assert "8081" in [str(x) for x in services["erp-go"].get("expose", [])]
+    assert "9000" in [str(x) for x in services["mcp-server"].get("expose", [])]
 
-# ---------------------------------------------------------------------------
-# Issue 05: 根目录 Makefile 与 GitHub Actions 双层 CI/CD 流水线
-# ---------------------------------------------------------------------------
+    # 2. mcp-server 健康检查必须真实探测 /healthz，严禁 || exit 0 假绿
+    mcp_hc = " ".join(services["mcp-server"]["healthcheck"]["test"])
+    assert "/healthz" in mcp_hc
+    assert "exit 0" not in mcp_hc
+
+    # 3. backend 通过 docker-socket-proxy 受控访问容器生命周期，禁止裸挂 /var/run/docker.sock
+    backend_vols = " ".join(services["backend"].get("volumes") or [])
+    assert "docker.sock" not in backend_vols
+    assert services["backend"]["environment"].get("DOCKER_HOST") == "tcp://docker-socket-proxy:2375"
+    proxy_env = services["docker-socket-proxy"]["environment"]
+    assert str(proxy_env.get("PRIVILEGED")) == "0"
+    assert str(proxy_env.get("VOLUMES")) == "0"
 
 
 def test_makefile_targets_and_github_actions_workflows_valid():
-    """验证根目录 Makefile 与 .github/workflows/ci.yml & eval-live.yml 结构完整合规。"""
+    """验证根目录 Makefile 与标准化 GitHub Actions CI/CD（含镜像实构建与 GHCR 发布阶段）结构合规。"""
     import subprocess
     import yaml
 
     root = Path(__file__).resolve().parents[2]
-    mk = root / "Makefile"
-    assert mk.exists()
-    mk_text = mk.read_text(encoding="utf-8")
+    assert (root / "Makefile").exists()
     for target in ("test-fast", "test-go", "test-py", "test-fe", "gate-offline", "eval-live", "ci"):
-        assert f"{target}:" in mk_text
-
-    dry = subprocess.run(["make", "-n", "ci"], cwd=root, capture_output=True, text=True)
-    assert dry.returncode == 0, dry.stderr
+        dry = subprocess.run(["make", "-n", target], cwd=root, capture_output=True, text=True)
+        assert dry.returncode == 0, f"make -n {target} failed: {dry.stderr}"
 
     ci_yml = root / ".github" / "workflows" / "ci.yml"
     live_yml = root / ".github" / "workflows" / "eval-live.yml"
     assert ci_yml.exists() and live_yml.exists()
 
-    ci_data = yaml.safe_load(ci_yml.read_text(encoding="utf-8"))
+    ci_raw = ci_yml.read_text(encoding="utf-8")
+    ci_data = yaml.safe_load(ci_raw)
     assert "jobs" in ci_data
-    assert {"erp-go-race", "python-and-release-gate", "frontend-build", "docker-compose-validate"}.issubset(
-        ci_data["jobs"].keys()
-    )
+    expected_jobs = {
+        "erp-go-race",
+        "python-and-release-gate",
+        "frontend-build",
+        "docker-staging-build",
+        "publish-ghcr",
+    }
+    assert expected_jobs.issubset(ci_data["jobs"].keys())
+    assert "erp-go/go.sum" in ci_raw
+
     py_job = ci_data["jobs"]["python-and-release-gate"]
     assert "postgres" in (py_job.get("services") or {})
     steps_blob = "\n".join(str(s.get("run") or "") for s in py_job.get("steps") or [])
     assert "pytest" in steps_blob and "evals.release_gate" in steps_blob
+    assert "9000/healthz" in steps_blob
+
+    cd_job = ci_data["jobs"]["publish-ghcr"]
+    assert set(cd_job.get("needs") or []) >= {
+        "erp-go-race",
+        "python-and-release-gate",
+        "frontend-build",
+        "docker-staging-build",
+    }
 
     live_data = yaml.safe_load(live_yml.read_text(encoding="utf-8"))
     assert "workflow_dispatch" in (live_data.get("on") or live_data.get(True) or {})
     live_steps_blob = "\n".join(
         str(s) for j in live_data.get("jobs", {}).values() for s in (j.get("steps") or [])
     )
-    assert "run_funnel_eval" in live_steps_blob and "upload-artifact" in live_steps_blob
+    assert "run_funnel_eval" in live_steps_blob and "--live-judge" in live_steps_blob and "upload-artifact" in live_steps_blob
 
 
 

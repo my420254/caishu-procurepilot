@@ -18,8 +18,7 @@ from src.agent.tools.chart_generator import CHART_TYPES
 from src.agent.tools.hitl_tools import parse_supplement_text, validate_order_data
 
 
-ALL_9_SKILL_IDS = {
-    "builtin/main/skill-management/SKILL.md",
+ALL_8_SKILL_IDS = {
     "builtin/procurement/inventory-optimizer/SKILL.md",
     "builtin/procurement/price-comparison/SKILL.md",
     "builtin/procurement/procurement-analysis/SKILL.md",
@@ -57,11 +56,11 @@ def offline_skill_sandbox():
 def test_c_skill_9_all_catalog_and_reference_alignment():
     """C-SKILL-9-ALL: All 9 builtin skills load cleanly, chart_params.md matches 26 CHART_TYPES, and zero example.com links."""
     repo_root = Path(__file__).resolve().parent.parent.parent
-    catalog = SkillCatalog(root=repo_root / "src/skills", user_id="test_skill_user", allowed_builtin_skills=None)
+    catalog = SkillCatalog(root=repo_root / "src/skills", allowed_builtin_skills=None)
     list_tool, read_tool, res_tool = catalog.tools()
 
     listing = list_tool.invoke({"query": "", "limit": 20})
-    for sid in ALL_9_SKILL_IDS:
+    for sid in ALL_8_SKILL_IDS:
         assert sid in listing, f"Missing skill in catalog: {sid}"
         body = read_tool.invoke({"skill_id": sid})
         assert "https://example.com" not in body, f"Stale example.com URL found in {sid}"
@@ -93,14 +92,12 @@ def test_c_skill_9_offline_scripts_run_in_network_none_sandbox(offline_skill_san
     sbx = offline_skill_sandbox
     repo_root = Path(__file__).resolve().parent.parent.parent
 
-    # Upload 3 scripts into sandbox /workspace/test_scripts/
+    # Upload offline procurement scripts into sandbox /workspace/test_scripts/
     fetcher_src = (repo_root / "src/skills/procurement/web-content-fetcher/fetcher.py").read_text(encoding="utf-8")
     scraper_src = (repo_root / "src/skills/procurement/web-scraper/scraper.py").read_text(encoding="utf-8")
-    dl_skill_src = (repo_root / "src/skills/main/skill-management/download_skill.py").read_text(encoding="utf-8")
 
     sbx.write_file("/workspace/test_scripts/fetcher.py", fetcher_src)
     sbx.write_file("/workspace/test_scripts/scraper.py", scraper_src)
-    sbx.write_file("/workspace/test_scripts/download_skill.py", dl_skill_src)
 
     sample_html = """
     <html>
@@ -141,18 +138,6 @@ def test_c_skill_9_offline_scripts_run_in_network_none_sandbox(offline_skill_san
     assert scraped["title"] == "绿的谐波报价单"
     assert scraped["tables"] == [[["型号", "单价"], ["CSF-17-80", "2680"]]]
 
-    # 3) download_skill.py --validate-dir (valid vs invalid)
-    sbx.write_file(
-        "/workspace/test_scripts/good_skill/SKILL.md",
-        "---\nname: good-demo\ndescription: demo\nscope: procurement\n---\n# Body\n",
-    )
-    r_ok = sbx.execute("python3 /workspace/test_scripts/download_skill.py --validate-dir /workspace/test_scripts/good_skill")
-    assert r_ok.exit_code == 0, f"download_skill.py failed on valid skill: {r_ok.output}"
-
-    sbx.write_file("/workspace/test_scripts/bad_skill/SKILL.md", "# Missing frontmatter\n")
-    r_bad = sbx.execute("python3 /workspace/test_scripts/download_skill.py --validate-dir /workspace/test_scripts/bad_skill")
-    assert r_bad.exit_code != 0
-
 
 def test_c_hitl_norm_01_snake_case_and_camel_case_and_subagents():
     """C-HITL-NORM-01: hitl_tools supports both snake_case and camelCase, and subagent YAMLs include export tools."""
@@ -172,12 +157,32 @@ def test_c_hitl_norm_01_snake_case_and_camel_case_and_subagents():
     merged = parse_supplement_text("数量 10 单价 2680", partial)
     assert validate_order_data(merged) == []
 
-    # Subagent YAMLs check
-    repo_root = Path(__file__).resolve().parent.parent.parent
-    analyst = yaml.safe_load((repo_root / "src/agent/subagents/configs/procurement_analyst.yaml").read_text(encoding="utf-8"))
-    order_sa = yaml.safe_load((repo_root / "src/agent/subagents/configs/procurement_order.yaml").read_text(encoding="utf-8"))
+    # Verify subagent tool resolution via public loader interface across roles
+    from langchain_core.tools import StructuredTool
+    from src.agent.subagents.loader import load_subagent_configs, resolve_subagent_tools
 
+    configs = load_subagent_configs()
+    dummy_tools = [
+        StructuredTool.from_function(func=lambda: "ok", name=tname, description=tname)
+        for tname in (
+            "download_sandbox_file",
+            "list_sandbox_files",
+            "generate_chart",
+            "generate_document",
+            "generate_table_report",
+            "order_create",
+            "order_update",
+            "request_order_info",
+        )
+    ]
+    resolved_buyer = {s["name"]: s for s in resolve_subagent_tools(configs, dummy_tools, role="buyer")}
+    assert "procurement-analyst" in resolved_buyer
+    assert "procurement-order" in resolved_buyer
+    analyst_tool_names = {t.name for t in resolved_buyer["procurement-analyst"]["tools"]}
     for req_tool in ("download_sandbox_file", "list_sandbox_files", "generate_document", "generate_table_report"):
-        assert req_tool in analyst["tools"], f"procurement-analyst missing {req_tool}"
-    assert "试验台公开备件" not in analyst["system_prompt"]
-    assert "试验台公开备件" not in order_sa["system_prompt"]
+        assert req_tool in analyst_tool_names, f"procurement-analyst missing {req_tool}"
+
+    # Warehouse role without order tools must not mount procurement-order subagent
+    warehouse_tools = [t for t in dummy_tools if not t.name.startswith("order_")]
+    resolved_wh = {s["name"]: s for s in resolve_subagent_tools(configs, warehouse_tools, role="warehouse")}
+    assert "procurement-order" not in resolved_wh

@@ -18,7 +18,6 @@ from langchain_core.messages import HumanMessage, AIMessage
 from src.agent.env_utils import get_env
 from src.agent.config import get_llm, LLM_MODEL
 from src.agent.harness import load_harness_config
-from src.agent.jev_router import JevRouter
 from src.agent.review_policy import ReviewPolicy, ReviewRoute
 
 HERE = Path(__file__).parent
@@ -29,31 +28,21 @@ class MeasuredModel:
     def __init__(self, provider, options):
         self.provider = provider
         self.meta = {"attempted": False, "valid_response": False}
-        if provider == "jev":
-            self.client = JevRouter(model=get_env("TYPESAFE_MODEL", "jev-latest"),
-                                    timeout=options["router_timeout_seconds"],
-                                    min_confidence=options.get("jev_min_confidence", 0.0))
-        else:
-            self.client = get_llm(thinking=False, timeout=options["router_timeout_seconds"], max_retries=0, max_tokens=400)
+        self.client = get_llm(thinking=False, timeout=options["router_timeout_seconds"], max_retries=0, max_tokens=400)
 
     def with_structured_output(self, schema):
         return self
 
     async def ainvoke(self, messages, config=None):
         self.meta["attempted"] = True
-        start = time.perf_counter()
         try:
-            if self.provider == "jev":
-                route, meta = await self.client.ainvoke_with_metadata(messages)
-                self.meta.update(meta)
-            else:
-                result = await self.client.with_structured_output(ReviewRoute, include_raw=True).ainvoke(messages, config=config)
-                raw = result["raw"]
-                self.meta["usage"] = raw.usage_metadata or {}
-                self.meta["model"] = raw.response_metadata.get("model_name", LLM_MODEL)
-                if result.get("parsing_error") or result.get("parsed") is None:
-                    raise ValueError("Invalid structured output")
-                route = ReviewRoute.model_validate(result["parsed"])
+            result = await self.client.with_structured_output(ReviewRoute, include_raw=True).ainvoke(messages, config=config)
+            raw = result["raw"]
+            self.meta["usage"] = raw.usage_metadata or {}
+            self.meta["model"] = raw.response_metadata.get("model_name", LLM_MODEL)
+            if result.get("parsing_error") or result.get("parsed") is None:
+                raise ValueError("Invalid structured output")
+            route = ReviewRoute.model_validate(result["parsed"])
             self.meta["valid_response"] = True
             self.meta["raw_decision"] = route.decision
             return route
@@ -191,17 +180,16 @@ async def run(args):
     if args.limit:
         samples = samples[:args.limit]
     providers = args.providers.split(",")
-    if any(p not in ("deepseek", "jev") for p in providers):
-        raise SystemExit("Only deepseek,jev supported")
-    for p in providers:
-        if not get_env("TYPESAFE_API_KEY" if p == "jev" else "DEEPSEEK_API_KEY"):
-            raise SystemExit(f"Missing key for {p}; no calls made")
+    if any(p != "deepseek" for p in providers):
+        raise SystemExit("Only deepseek supported")
+    if not get_env("DEEPSEEK_API_KEY"):
+        raise SystemExit("Missing DEEPSEEK_API_KEY; no calls made")
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     manifest = {"dataset_sha256": hashlib.sha256(data_bytes).hexdigest(),
                 "sample_ids": [s["id"] for s in samples], "providers": providers,
-                "baseline": "baseline/pre-jev-20260925", "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-                "config": config["review"], "requested_models": {"deepseek": LLM_MODEL, "jev": get_env("TYPESAFE_MODEL", "jev-latest")},
+                "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                "config": config["review"], "requested_models": {"deepseek": LLM_MODEL},
                 "label_source": "synthetic assistant labels, not independently human-reviewed",
                 "max_calls_per_provider": args.max_calls, "concurrency": args.concurrency}
     manifest_path = output/"manifest.json"
@@ -258,7 +246,7 @@ async def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--providers", default="deepseek,jev")
+    parser.add_argument("--providers", default="deepseek")
     parser.add_argument("--split", choices=("all", "dev", "test"), default="all")
     parser.add_argument("--output", required=True)
     parser.add_argument("--smoke", action="store_true")

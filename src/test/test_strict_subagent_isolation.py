@@ -28,7 +28,7 @@ from src.agent.subagents.loader import (  # noqa: E402
     resolve_subagent_tools,
 )
 
-ALL_38_TOOL_NAMES = (
+ALL_36_TOOL_NAMES = (
     tuple(sorted(agent_config.ALL_MCP_TOOLS))
     + (
         "generate_chart",
@@ -38,10 +38,8 @@ ALL_38_TOOL_NAMES = (
         "list_sandbox_files",
         "read_memory",
         "remember",
-        "list_user_skills",
         "web_search",
         "web_fetch",
-        "install_skill",
         "request_order_info",
         "list_skills",
         "read_skill",
@@ -51,8 +49,8 @@ ALL_38_TOOL_NAMES = (
 
 
 def _fake_tools():
-    assert len(ALL_38_TOOL_NAMES) == 38
-    return [SimpleNamespace(name=n) for n in ALL_38_TOOL_NAMES]
+    assert len(ALL_36_TOOL_NAMES) == 36
+    return [SimpleNamespace(name=n) for n in ALL_36_TOOL_NAMES]
 
 
 def test_main_agent_excludes_subagent_exclusive_tools_and_camel_invariant():
@@ -114,7 +112,7 @@ def test_role_aware_subagent_pruning_and_yaml_completeness():
         "web_fetch",
     }
     assert expected_analyst.issubset(analyst_names)
-    assert analyst_names.isdisjoint(agent_config.MCP_WRITE_TOOLS | {"request_order_info", "install_skill"})
+    assert analyst_names.isdisjoint(agent_config.MCP_WRITE_TOOLS | {"request_order_info"})
 
     order_names = {t.name for t in buyer_subs["procurement-order"]["tools"]}
     assert {"order_create", "order_update", "request_order_info", "order_search", "order_statistics"}.issubset(order_names)

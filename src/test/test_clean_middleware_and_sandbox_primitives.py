@@ -1,40 +1,42 @@
-"""Issue 03 TDD: 清退空壳中间件与收敛 CustomOpenSandbox 二进制写原语测试。"""
+"""清退空壳中间件与 CustomOpenSandbox 二进制写原语公共行为测试。"""
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import sys
 import uuid
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def test_hollow_middlewares_deleted_and_not_mounted():
-    mw_dir = ROOT / "src" / "agent" / "middlewares"
-    assert not (mw_dir / "context_injection.py").exists()
-    assert not (mw_dir / "sandbox_breaker.py").exists()
+def test_hollow_middlewares_deleted_and_active_middlewares_importable():
+    """验证已退役的空壳中间件模块不存在，且现役核心中间件均可正常实例化。"""
+    assert importlib.util.find_spec("src.agent.middlewares.context_injection") is None
+    assert importlib.util.find_spec("src.agent.middlewares.sandbox_breaker") is None
 
-    from src.agent import main_agent
+    from src.agent.middlewares.review_gate import ReviewExecutionGate, SafeRubricMiddleware
+    from src.agent.middlewares.sandbox_health import SandboxHealthMiddleware
+    from src.agent.middlewares.shadow_write_shield import ShadowWriteShieldMiddleware
+    from src.agent.middlewares.stock_idempotency import WriteIdempotencyMiddleware
+    from src.agent.middlewares.tool_loop_guard import ToolLoopGuardMiddleware
 
-    src_text = Path(main_agent.__file__).read_text(encoding="utf-8")
-    assert "ContextInjectionMiddleware" not in src_text
-    assert "SandboxCircuitBreakerMiddleware" not in src_text
-    assert "WriteIdempotencyMiddleware" in src_text
-    assert "ToolLoopGuardMiddleware" in src_text
-    assert "SandboxHealthMiddleware" in src_text
-    assert "SafeRubricMiddleware" in src_text
-    assert "ReviewExecutionGate" in src_text
+    assert WriteIdempotencyMiddleware().name == "WriteIdempotencyMiddleware"
+    assert ToolLoopGuardMiddleware().name == "ToolLoopGuardMiddleware"
+    assert ShadowWriteShieldMiddleware().name == "ShadowWriteShieldMiddleware"
+    assert SandboxHealthMiddleware is not None
+    assert SafeRubricMiddleware is not None
+    assert ReviewExecutionGate is not None
 
 
-def test_custom_opensandbox_unified_write_raw_bytes_and_dead_methods_removed():
+def test_custom_opensandbox_binary_roundtrip_and_dead_methods_removed():
+    """通过公共接口 write_file / upload_files / download_files 验证 >150KB 二进制无损往返，且危险在线安装方法已移除。"""
     from src.agent.backends.custom_opensandbox import CustomOpenSandbox
     from src.agent.backends.sandbox_setup import SandboxConfig, create_secure_sandbox
 
-    assert hasattr(CustomOpenSandbox, "_write_raw_bytes")
     for dead_method in (
         "pip_install",
         "python_exec",
@@ -44,7 +46,6 @@ def test_custom_opensandbox_unified_write_raw_bytes_and_dead_methods_removed():
     ):
         assert not hasattr(CustomOpenSandbox, dead_method), f"dead method {dead_method} still exists"
 
-    # Real Docker sandbox roundtrip > 150 KB via write_file and upload_files
     cname = f"erp-sandbox-issue03-{uuid.uuid4().hex[:8]}"
     create_secure_sandbox(SandboxConfig(name=cname))
     box = CustomOpenSandbox(container_name=cname)

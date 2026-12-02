@@ -58,35 +58,21 @@ class HarnessPhaseState(AgentState):
     _review_signals: NotRequired[Annotated[list[str], PrivateStateAttr]]
 
 
-# 配置缺失时的兜底（避免文件缺失导致整个 Agent 启动失败）
-_DEFAULT_CONFIG: dict[str, Any] = {
-    "review": {"max_iterations": 3, "model": None},
-    "task_types": {},
-    "rubrics": {"default": "1. 完整回答用户问题，未遗漏关键信息\n2. 数据来自真实工具调用\n3. 输出格式规范"},
-}
-
-
 def load_harness_config(config_path: Path | None = None) -> dict[str, Any]:
-    """加载 Harness DSL 配置。
-
-    Args:
-        config_path: 配置文件路径，默认使用模块目录下的 harness_config.yaml。
-
-    Returns:
-        配置字典。文件缺失或解析失败时回退到 _DEFAULT_CONFIG（保证降级可用）。
-    """
-    path = config_path or HARNESS_CONFIG_PATH
+    """加载 Harness DSL 配置；文件缺失或 YAML 格式损坏时立即显式抛错（Fail-Closed）。"""
+    path = Path(config_path) if config_path is not None else HARNESS_CONFIG_PATH
     if not path.exists():
-        agent_logger.warning(f"Harness config not found at {path}, using defaults")
-        return _DEFAULT_CONFIG
+        raise FileNotFoundError(f"Harness config not found at {path}")
 
     try:
         with open(path, "r", encoding="utf-8") as f:
-            config = yaml.safe_load(f) or {}
-        return config if isinstance(config, dict) else _DEFAULT_CONFIG
-    except Exception as e:
-        agent_logger.error(f"Failed to load harness config: {e}, using defaults")
-        return _DEFAULT_CONFIG
+            config = yaml.safe_load(f)
+    except Exception as exc:
+        raise ValueError(f"Harness config YAML invalid at {path}: {exc}") from exc
+
+    if not isinstance(config, dict) or not config:
+        raise ValueError(f"Harness config at {path} must be a non-empty YAML mapping")
+    return config
 
 
 def detect_task_type(messages: list[Any], config: dict[str, Any]) -> str:
@@ -119,14 +105,14 @@ def detect_task_type(messages: list[Any], config: dict[str, Any]) -> str:
     return best_type
 
 
-# 这些词意味着请求通常需要工具调用、业务数据核验或多步执行，适合进入
-# grader。它们是确定性的本地规则，不会为了判断“是否审查”再额外调用一次模型。
+# 多步分析、写操作、图表报告导出与明确复核词才触发独立 Grader 审查；
+# 单跳确定性只读查询（查零件/库存预警/供应商/单笔订单）一律走 plain_lookup 免审快路。
 _DEFAULT_REVIEW_TRIGGER_KEYWORDS = (
-    "查询", "搜索", "获取", "列出", "统计", "分析", "对比", "比较", "评估",
-    "报表", "报告", "图表", "下单", "采购", "订单", "审批", "创建", "修改", "删除",
-    "库存", "入库", "出库", "盘点", "预警", "供应商", "供货", "价格", "报价",
-    "生成", "导出", "下载", "上传", "安装", "配置", "执行", "调用", "脚本", "代码",
-    "文件", "批量", "验证", "检查", "审查", "复核", "评审", "验收", "完整", "详细", "请帮我做",
+    "统计", "分析", "对比", "比较", "评估", "趋势", "汇总",
+    "报表", "报告", "图表", "柱状图", "折线图", "饼图", "雷达图",
+    "下单", "创建", "新增", "修改", "更新", "删除", "审批", "审核",
+    "入库", "出库", "补货", "建议", "方案",
+    "生成", "导出", "下载", "批量", "复核", "审查", "评审", "验收", "请帮我做",
 )
 
 _DEFAULT_TRIVIAL_PATTERNS = (
@@ -183,9 +169,17 @@ def should_use_grader(messages: list[Any] | None, config: dict[str, Any]) -> boo
         if pattern.fullmatch(text):
             return False
 
-    # 纯概念解释不需要访问 ERP 数据，也不必为它额外启动 grader；带有
-    # “查询/分析/生成”等动作的长请求仍会在下面的触发规则中进入审查。
-    if re.fullmatch(r"(?:什么是[\w]{1,12}|[\w]{1,12}是什么)[？?。\s]*", text):
+    # 纯概念解释不需要访问 ERP 数据，也不必为它额外启动 grader
+    if re.fullmatch(
+        r"(?:(?:请)?解释(?:一下)?[\w\-/]{1,12}(?:是什么(?:意思)?)?|什么是[\w\-/]{1,12}|[\w\-/]{1,12}是什么(?:意思)?)[？?。！!\s]*",
+        text,
+    ):
+        return False
+
+    # 单跳确定性只读查询免审快路（与 ReviewPolicy.rule 保持严格一致）
+    from .review_policy import plain_lookup
+
+    if plain_lookup(text):
         return False
 
     configured_keywords = review_config.get("trigger_keywords")
@@ -194,17 +188,16 @@ def should_use_grader(messages: list[Any] | None, config: dict[str, Any]) -> boo
     else:
         trigger_keywords = _DEFAULT_REVIEW_TRIGGER_KEYWORDS
 
-    # 任务类型关键词（analysis/order/inventory/supplier）也属于强触发条件。
-    if detect_task_type(messages or [], config) != "default":
-        return True
     if any(keyword in text for keyword in trigger_keywords):
+        return True
+    if detect_task_type(messages or [], config) != "default":
         return True
 
     # 没有明确业务动作但内容较长时，通常是多约束、多步骤请求，进入审查。
     try:
-        min_length = int(review_config.get("min_length", 50))
+        min_length = int(review_config.get("min_length", 60))
     except (TypeError, ValueError):
-        min_length = 50
+        min_length = 60
     return len(text) >= max(1, min_length)
 
 
@@ -259,8 +252,14 @@ class HarnessPhaseMiddleware(AgentMiddleware):
 
     state_schema = HarnessPhaseState
 
-    def __init__(self, config_path: Path | None = None, router_model=None):
-        self._config = load_harness_config(config_path)
+    def __init__(
+        self,
+        config_path: Path | None = None,
+        router_model=None,
+        *,
+        config: dict[str, Any] | None = None,
+    ):
+        self._config = dict(config) if config is not None else load_harness_config(config_path)
         from .review_policy import ReviewPolicy
         self._review_policy = ReviewPolicy(self._config, router_model)
         self.tools = []

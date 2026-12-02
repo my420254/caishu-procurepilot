@@ -43,6 +43,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: erp-go/go.mod
+          cache-dependency-path: erp-go/go.sum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -52,7 +53,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           docker build -f Dockerfile.sandbox -t erp-sandbox:latest .
-      - name: Start full backend stack for live eval
+      - name: Start full backend stack (Streamable HTTP /mcp) for live eval
         env:
           ERP_DSN: postgresql://caishu:live_eval_pg_password_2026@127.0.0.1:15432/erp?sslmode=disable
           POSTGRES_DSN: postgresql://caishu:live_eval_pg_password_2026@127.0.0.1:15432/erp
@@ -60,23 +61,28 @@ jobs:
           REDIS_ADDR: ""
           ERP_BASE_URL: http://127.0.0.1:8081
           MCP_SERVER_URL: http://127.0.0.1:9000
+          ERP_API_TOKEN: live_eval_erp_token_2026_abcdef
+          MCP_INTERNAL_TOKEN: live_eval_mcp_token_2026_abcdef
           WEB_AUTH_REQUIRED: "true"
           WEB_AUTH_SECRET: live_eval_signing_secret_2026_abcdef
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           nohup bash -c 'cd erp-go && go run ./cmd/server' > /tmp/erp-go.log 2>&1 &
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8081/readyz; then break; fi
+            if curl -fsS http://127.0.0.1:8081/readyz > /dev/null; then break; fi
             sleep 1
           done
           nohup python -m src.mcp_server.server_main > /tmp/mcp.log 2>&1 &
-          sleep 2
-          nohup uvicorn src.api_view.web_main:app --host 127.0.0.1 --port 8010 > /tmp/web.log 2>&1 &
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8010/readyz; then break; fi
+            if curl -fsS http://127.0.0.1:9000/healthz > /dev/null; then break; fi
             sleep 1
           done
-      - name: Run concurrent live funnel evaluation
+          nohup uvicorn src.api_view.web_main:app --host 127.0.0.1 --port 8010 > /tmp/web.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8010/readyz > /dev/null; then break; fi
+            sleep 1
+          done
+      - name: Run concurrent multi-turn live funnel & live-judge evaluation
         env:
           POSTGRES_DSN: postgresql://caishu:live_eval_pg_password_2026@127.0.0.1:15432/erp
           WEB_AUTH_SECRET: live_eval_signing_secret_2026_abcdef
@@ -84,6 +90,7 @@ jobs:
         run: |
           PYTHONPATH=. python -m evals.golden_suite.run_funnel_eval \
             --mode live \
+            --live-judge \
             --limit "${{ github.event.inputs.limit || '20' }}" \
             --concurrency "${{ github.event.inputs.concurrency || '4' }}" \
             --output evals/golden_suite/live_ci_report.json

@@ -47,29 +47,15 @@
 - 读取内容来自项目文件/用户 Store。返回的 `execution_path` 在 Docker 模式下是预期同步位置，不代表这个工具已经确认物理文件与依赖恢复成功；无 Docker 时不保证用户技能可在该路径执行。
 - 删除/更新会改变下一次目录及读取结果，但不会抹除已经进入对话历史的旧内容。
 
-## 测试与测量
+## 测试与验收
 
-在 WSL 项目根目录运行：
+在项目根目录运行：
 
 ```bash
-.venv/bin/python -m unittest src.test.test_progressive_skills src.test.test_sandbox_lifecycle src.test.test_hybrid_review src.test.test_jev_router src.test.test_memory_integration -q
-.venv/bin/python -m src.test.test_memory_layer
-.venv/bin/python -m src.test.measure_skill_prompt
+.venv/bin/pytest src/test/test_progressive_skills.py src/test/test_all_9_skills_and_scripts.py -q
 ```
 
-本次结果：67 项 unittest（含 19 项新增专项）及 34 项记忆测试通过。覆盖真实 LangChain 同步/异步图、DeepAgents 主 Agent 委派到子 Agent 后按需读取、三层内容进入提示的时机、用户隔离、中文路径、动态更新、分页及路径拒绝。
-
-图执行单测使用脚本化模型和内存 Store；真实模型、PostgreSQL（`PostgresKVStore` + `AsyncPostgresSaver`）与 Docker 沙箱的端到端验收统一通过 `evals/golden_e2e/` 按需分层执行。
-
-测量脚本读取本地基线标签 `baseline/pre-progressive-skills-20261009`（需保留该 Git 标签）。相同 9 个基础技能，旧技能提示片段 10,516 字符，新目录 1,476 字符，减少 85.96%。不含新增工具 schema、其他系统提示及后续正文读取；不是 Token、费用、延迟或准确率提升数据。
-
-## 启动后的人工验收
-
-重启 WSL 后端以加载新代码；不需要新增 Key 或修改数据库结构。
-
-1. 问“你好”，查看首轮模型输入中仅有技能目录，没有全量技能正文。
-2. 要求“先列出与采购相关的技能，然后读取合适技能，按需要查看其引用文件”，检查工具调用依次按需发生。
-3. 安装用户技能后，在同一会话调用 `list_skills` 验证可发现；用另一个用户验证不可见。
-4. 触发子任务，确认子 Agent 拥有相同的读取工具；不要要求它预读全部技能。
-
-本次分支为 `codex/progressive-skills`，改造前基线标签已保留。需要对照时用单独 worktree 检出基线，不要用强制重置覆盖当前工作。
+覆盖范围：
+1. 首轮系统提示仅注入 9 个内置技能的精简目录索引（不含技能正文），相比全量拼接节省约 86% 提示词体积；
+2. 主控与业务子代理均可通过 `list_skills`、`read_skill`、`read_skill_resource` 按需分段读取正文与参考表（如 26 种图表参数表）；
+3. 自定义持久化技能按 `("persisted-skills", user_id)` 命名空间严格隔离，跨用户不可见，且拒绝路径穿越（`..`）与敏感文件读取。

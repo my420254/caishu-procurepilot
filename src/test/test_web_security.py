@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
     [
         "file:///etc/passwd",
         "http://127.0.0.1:8081/api/orders/page",
-        "http://localhost:9000/sse",
+        "http://localhost:9000/mcp",
         "http://169.254.169.254/latest/meta-data/",
         "http://10.0.0.1/internal",
         "http://172.16.0.5/admin",
@@ -26,21 +26,18 @@ if str(ROOT) not in sys.path:
         "http://[::1]:8000/health",
     ],
 )
-def test_web_fetch_and_install_skill_block_ssrf_urls(bad_url: str):
-    from src.agent.tools.web_fetch import install_skill, web_fetch
+def test_web_fetch_blocks_ssrf_urls(bad_url: str):
+    from src.agent.tools.web_fetch import web_fetch
 
     with patch("src.agent.tools.web_fetch.httpx.get") as mock_get:
         res_fetch = web_fetch.invoke({"url": bad_url})
-        res_install = install_skill.invoke({"url": bad_url})
         assert mock_get.call_count == 0
         assert "安全拦截" in res_fetch or "错误" in res_fetch
-        assert "安全拦截" in res_install or "错误" in res_install
 
 
 def test_web_fetch_blocks_dns_rebinding_and_redirect_to_private_ip():
     from src.agent.tools.web_fetch import web_fetch
 
-    # 1. Hostname resolving to private IP
     with (
         patch(
             "src.agent.tools.web_fetch.socket.getaddrinfo",
@@ -52,7 +49,6 @@ def test_web_fetch_blocks_dns_rebinding_and_redirect_to_private_ip():
         assert mock_get.call_count == 0
         assert "安全拦截" in res
 
-    # 2. Public IP redirecting to 127.0.0.1
     def fake_getaddrinfo(host, *_args, **_kwargs):
         ip = "127.0.0.1" if host in ("127.0.0.1", "localhost") else "93.184.216.34"
         return [(2, 1, 6, "", (ip, 0))]

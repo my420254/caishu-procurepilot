@@ -5,7 +5,7 @@
   1) 常驻中间件模式：默认零开销放行生产流量；一旦进入 ``shadow_execution_context()``
      （ContextVar 隔离，仅影响当前后台影子协程），主图与子图内所有写工具 100% 自动物理短路；
   2) 显式包装模式：``wrap_tools_with_shadow_shield`` 直接返回写屏蔽工具列表，供离线重放使用。
-- 放行全部只读查询工具，100% 物理拦截全部写副作用工具（MCP_WRITE_TOOLS | {"install_skill"}），
+- 放行全部只读查询工具，100% 物理拦截全部写副作用工具（MCP_WRITE_TOOLS | {"remember"}），
   返回契约合法的 Dry-Run 回执，绝不向 PostgreSQL / erp-go / 宿主机写入任何状态。
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from langchain_core.tools import StructuredTool
 
 from ..config import MCP_WRITE_TOOLS
 
-SHADOW_BLOCKED_WRITE_TOOLS: frozenset[str] = frozenset(set(MCP_WRITE_TOOLS) | {"install_skill"})
+SHADOW_BLOCKED_WRITE_TOOLS: frozenset[str] = frozenset(MCP_WRITE_TOOLS | {"remember"})
 
 _SHADOW_MODE_ACTIVE: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "_SHADOW_MODE_ACTIVE", default=False

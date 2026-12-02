@@ -2,10 +2,10 @@
 
 ## 1. 防腐层（Anti-Corruption Layer）架构原则
 
-**采枢（CaiShu · ProcurePilot）**定位为**挂在企业既有 ERP（如金蝶云苍穹/星空 K/3 Cloud、用友 BIP/NC、科研院所物资系统）之前的 AI 采购副驾驶（Copilot）**：
+**采枢（CaiShu）**定位为**外挂在公司既有 ERP（如金蝶云星空、用友 BIP/NC、院所物资系统）前面的智能采购协同工作台**：
 
 - **甲方真实 ERP 接口为唯一事实来源（SSOT）**：真实企业交付时，永远以甲方既有 ERP 提供的真实 API 与统一身份认证（SSO）文档为准。
-- **采枢核心零改动**：`src/mcp_server/` 作为防腐适配层，负责将外部异构 ERP API 翻译为稳定的 **23 个原子 MCP 工具**；FastAPI `/api/auth/login` 通过 HTTP 对接外部 ERP 认证服务并签发内部会话 JWT，**绝不在 SQL 层跨 Schema 直查外部 ERP 数据库**。
+- **采枢核心零改动**：`src/mcp_server/` 作为防腐适配层，通过官方单端点 **`Streamable HTTP`（`POST /mcp` + `GET /healthz`）** 将外部异构 ERP API 翻译为稳定的 **23 个原子 MCP 工具**（大模型的工具 Schema 中严禁暴露 `created_by`、`operator_id`、`request_id` 等系统字段，全部由 `mcp_client` 原生拦截器与 `get_http_headers()` 通过 HTTP 请求头隐式透传）；FastAPI `/api/auth/login` 通过 HTTP 对接外部 ERP 认证服务并签发内部会话 JWT，**绝不在 SQL 层跨 Schema 直查外部 ERP 数据库**。
 - **内置 `erp-go` 金蝶契约仿真靶机**：仓库自带的 `erp-go/`（独占 `erp_sim` Schema）仅仅是模拟金蝶/用友外部 ERP 23 个业务接口与员工认证接口的标准本地替身，用于未接入甲方真实系统前的一键演示与自动化真链路回归，**绝非重造 ERP**。
 
 ---

@@ -157,14 +157,14 @@ def test_role_scoped_builtin_skills_filtering():
 
     skills_dir = ROOT / "src" / "skills"
 
-    # Warehouse sees only inventory-optimizer, report-generator, and skill-management
+    # Warehouse sees only inventory-optimizer and report-generator
     wh_catalog = SkillCatalog(
         skills_dir,
         allowed_builtin_skills=allowed_builtin_skills_for_role("warehouse"),
     )
-    wh_entries, _ = wh_catalog.entries()
+    wh_entries = wh_catalog.entries()
     wh_names = {e["name"] for e in wh_entries}
-    assert wh_names == {"inventory-optimizer", "report-generator", "skill-management"}
+    assert wh_names == {"inventory-optimizer", "report-generator"}
 
     # Warehouse can read inventory-optimizer, but is blocked from procurement web/price skills
     content, _ = wh_catalog.read("builtin/procurement/inventory-optimizer/SKILL.md")
@@ -177,12 +177,12 @@ def test_role_scoped_builtin_skills_filtering():
         with pytest.raises(ValueError):
             wh_catalog.read(blocked_id)
 
-    # Buyer, approver, and admin see all 9 builtin skills
+    # Buyer, approver, and admin see all 8 builtin procurement skills
     for role in ("buyer", "approver", "admin"):
         cat = SkillCatalog(
             skills_dir,
             allowed_builtin_skills=allowed_builtin_skills_for_role(role),
         )
-        entries, _ = cat.entries()
-        assert len(entries) == 9
+        entries = cat.entries()
+        assert len(entries) == 8
         assert "web-content-fetcher" in {e["name"] for e in entries}
