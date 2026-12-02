@@ -87,7 +87,8 @@ jobs:
           ERP_API_TOKEN: ci_erp_internal_token_2026_abcdef
           MCP_INTERNAL_TOKEN: ci_mcp_internal_token_2026_abcdef
         run: |
-          nohup bash -c 'cd erp-go && go run ./cmd/server' > /tmp/erp-go.log 2>&1 &
+          (cd erp-go && go build -o /tmp/erp-server ./cmd/server)
+          nohup /tmp/erp-server > /tmp/erp-go.log 2>&1 &
           ERP_READY=0
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8081/readyz > /dev/null; then

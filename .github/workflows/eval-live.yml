@@ -67,7 +67,8 @@ jobs:
           WEB_AUTH_SECRET: live_eval_signing_secret_2026_abcdef
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
-          nohup bash -c 'cd erp-go && go run ./cmd/server' > /tmp/erp-go.log 2>&1 &
+          (cd erp-go && go build -o /tmp/erp-server ./cmd/server)
+          nohup /tmp/erp-server > /tmp/erp-go.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8081/readyz > /dev/null; then break; fi
             sleep 1
