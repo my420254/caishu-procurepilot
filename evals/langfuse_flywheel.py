@@ -162,10 +162,17 @@ def mine_bad_cases_from_pg(
 
 
 def _load_prompt_policy(prompt_spec: str, base_cfg: dict[str, Any]) -> tuple[dict[str, Any], str]:
-    """加载真实 Prompt 文本或 YAML/JSON 策略文件（零硬编码假倍率）。"""
+    """加载真实 Prompt 文本或 YAML/JSON 策略文件（兼容 Python 3.12 超长内联提示词文本防 ENAMETOOLONG）。"""
     cfg = dict(base_cfg)
-    p = Path(prompt_spec)
-    if p.exists() and p.is_file():
+    is_file = False
+    p = Path(prompt_spec) if "\n" not in prompt_spec and len(prompt_spec.encode("utf-8")) <= 240 else None
+    if p is not None:
+        try:
+            is_file = p.exists() and p.is_file()
+        except OSError:
+            is_file = False
+
+    if is_file and p is not None:
         text = p.read_text(encoding="utf-8")
         if p.suffix.lower() in {".yaml", ".yml", ".json"}:
             import yaml
@@ -209,7 +216,11 @@ def _score_prompt_against_samples(
 
         t0 = time.perf_counter()
         route = policy.rule({"messages": [HumanMessage(content=query)]})
-        skipped_grader = (route.decision == "skip") if route is not None else (not should_use_grader(query, cfg))
+        skipped_grader = (
+            (route.decision == "skip")
+            if route is not None
+            else (not should_use_grader([HumanMessage(content=query)], cfg))
+        )
         eval_ms = (time.perf_counter() - t0) * 1000.0
         eval_latencies.append(eval_ms)
 
