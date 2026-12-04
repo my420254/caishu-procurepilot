@@ -66,9 +66,18 @@ def test_c_skill_9_all_catalog_and_reference_alignment():
         assert "https://example.com" not in body, f"Stale example.com URL found in {sid}"
         assert "错误:" not in body[:30], f"Failed to read {sid}: {body}"
 
-    # Verify supplier-price-urls aligns with real erp-go precision suppliers
+    # Verify supplier-price-urls aligns with real erp-go 12 precision suppliers (no hallucinated codes)
     sup_body = read_tool.invoke({"skill_id": "builtin/procurement/supplier-price-urls/SKILL.md"})
-    assert "绿的谐波" in sup_body and "汇川技术" in sup_body
+    for real_code in ("LDXB", "INOVANCE", "TAMAGAWA", "HIWIN", "KEYENCE", "OMRON", "AIRTAC", "NSK", "STEP", "WEIDMULLER", "ZHONGCHUANG", "HUAGONG"):
+        assert real_code in sup_body
+    for fake_code in ("SRI", "PANASONIC", "OPT"):
+        assert fake_code not in sup_body
+
+    # Verify inventory-optimizer & supplier-analysis encode deepened causal invariants
+    inv_body = read_tool.invoke({"skill_id": "builtin/procurement/inventory-optimizer/SKILL.md"})
+    assert "NetAvailable" in inv_body and "order_search" in inv_body
+    sa_body = read_tool.invoke({"skill_id": "builtin/procurement/supplier-analysis/SKILL.md"})
+    assert "status == 1" in sa_body and "未记录" in sa_body
 
     # Verify chart_params.md matches exact 26 CHART_TYPES and has no bogus `filename` param
     chart_ref_raw = res_tool.invoke({
@@ -87,56 +96,27 @@ def test_c_skill_9_all_catalog_and_reference_alignment():
     )
 
 
-def test_c_skill_9_offline_scripts_run_in_network_none_sandbox(offline_skill_sandbox):
-    """C-SKILL-9-ALL: fetcher.py, scraper.py, and download_skill.py must work offline without pip install."""
+def test_c_skill_9_offline_pandas_calculation_in_network_none_sandbox(offline_skill_sandbox):
+    """C-SKILL-9-ALL: Pre-baked pandas quantitative aggregation & net-inventory math run offline in sandbox."""
     sbx = offline_skill_sandbox
-    repo_root = Path(__file__).resolve().parent.parent.parent
-
-    # Upload offline procurement scripts into sandbox /workspace/test_scripts/
-    fetcher_src = (repo_root / "src/skills/procurement/web-content-fetcher/fetcher.py").read_text(encoding="utf-8")
-    scraper_src = (repo_root / "src/skills/procurement/web-scraper/scraper.py").read_text(encoding="utf-8")
-
-    sbx.write_file("/workspace/test_scripts/fetcher.py", fetcher_src)
-    sbx.write_file("/workspace/test_scripts/scraper.py", scraper_src)
-
-    sample_html = """
-    <html>
-      <head><title>绿的谐波报价单</title><script>alert(1)</script></head>
-      <body>
-        <main>
-          <h1>CSF系列谐波减速机报价</h1>
-          <p>标准交期 7 天，含税价如下：</p>
-          <table>
-            <tr><th>型号</th><th>单价</th></tr>
-            <tr><td>CSF-17-80</td><td>2680</td></tr>
-          </table>
-          <a href="https://example.org/quote">查看详情</a>
-        </main>
-      </body>
-    </html>
-    """
-    sbx.write_file("/workspace/test_scripts/sample.html", sample_html)
-
-    # 1) fetcher.py --input -> Markdown
-    r_fetch = sbx.execute(
-        "python3 /workspace/test_scripts/fetcher.py --input /workspace/test_scripts/sample.html "
-        "--output /workspace/test_scripts/out.md"
+    payload = [
+        {"part": "CSF-17-80", "currentQuantity": 2, "safetyStock": 10, "in_transit": 5},
+        {"part": "MS1H1-40B", "currentQuantity": 8, "safetyStock": 12, "in_transit": 0},
+    ]
+    sbx.write_file("/workspace/test_scripts/inv.json", json.dumps(payload, ensure_ascii=False))
+    script = (
+        "import json, pandas as pd\n"
+        "df = pd.read_json('/workspace/test_scripts/inv.json')\n"
+        "df['net'] = df['currentQuantity'] + df['in_transit']\n"
+        "df['gap'] = (df['safetyStock'] - df['net']).clip(lower=0)\n"
+        "df.to_json('/workspace/test_scripts/out.json', orient='records', force_ascii=False)\n"
     )
-    assert r_fetch.exit_code == 0, f"fetcher.py failed: {r_fetch.output}"
-    md_out = sbx.read_file("/workspace/test_scripts/out.md")
-    assert "CSF系列谐波减速机报价" in md_out
-    assert "CSF-17-80" in md_out
-    assert "alert(1)" not in md_out
-
-    # 2) scraper.py --input -> JSON
-    r_scrape = sbx.execute(
-        "python3 /workspace/test_scripts/scraper.py --input /workspace/test_scripts/sample.html "
-        "--output /workspace/test_scripts/out.json"
-    )
-    assert r_scrape.exit_code == 0, f"scraper.py failed: {r_scrape.output}"
-    scraped = json.loads(sbx.read_file("/workspace/test_scripts/out.json"))
-    assert scraped["title"] == "绿的谐波报价单"
-    assert scraped["tables"] == [[["型号", "单价"], ["CSF-17-80", "2680"]]]
+    sbx.write_file("/workspace/test_scripts/calc.py", script)
+    r = sbx.execute("python3 /workspace/test_scripts/calc.py")
+    assert r.exit_code == 0, f"sandbox pandas calc failed: {r.output}"
+    out = json.loads(sbx.read_file("/workspace/test_scripts/out.json"))
+    assert out[0]["net"] == 7 and out[0]["gap"] == 3
+    assert out[1]["net"] == 8 and out[1]["gap"] == 4
 
 
 def test_c_hitl_norm_01_snake_case_and_camel_case_and_subagents():

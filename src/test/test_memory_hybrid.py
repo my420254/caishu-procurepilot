@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from langgraph.store.memory import InMemoryStore
 
 from src.agent.memory.config import MemoryConfig
-from src.agent.memory.embeddings import cosine_similarity
+from src.agent.memory.scoring import cosine_similarity
 from src.agent.memory.keeper import MemoryKeeper
 from src.agent.memory.types import EPISODIC, MemoryItem
 

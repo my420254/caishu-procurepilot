@@ -41,7 +41,8 @@ def test_dead_modules_remote_skill_installer_and_legacy_shims_removed():
 async def test_mcp_client_harness_config_and_chat_state_are_strictly_fail_closed(tmp_path: Path, monkeypatch):
     """验证 mcp_client、load_harness_config、chat_state 与沙箱构建绝不静默吞错或走危险后门。"""
     from fastapi.testclient import TestClient
-    from src.agent.backends import sandbox_setup
+    import docker
+    from src.agent.backends import SandboxConfig, create_secure_sandbox
     from src.agent.harness import load_harness_config
     from src.agent.main_agent import create_main_agent
     from src.agent.tools import mcp_client
@@ -77,17 +78,17 @@ async def test_mcp_client_harness_config_and_chat_state_are_strictly_fail_closed
 
     class _FailContainers:
         def get(self, _n):
-            raise sandbox_setup.docker.errors.NotFound("missing")
+            raise docker.errors.NotFound("missing")
 
         def run(self, **_kw):
             raise RuntimeError("seccomp failed")
 
     with patch(
-        "src.agent.backends.sandbox_setup.docker.from_env",
+        "docker.from_env",
         return_value=SimpleNamespace(containers=_FailContainers(), close=lambda: None),
     ):
         with pytest.raises(RuntimeError):
-            sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig(name="fail-sbx", runtimes=[]))
+            create_secure_sandbox(SandboxConfig(name="fail-sbx", runtimes=[]))
 
     # 4. /api/chat/{thread_id}/state 读取底层图状态失败时返回 503，绝不伪造 interrupted=False
     secret = get_auth_secret() or "test-secret-key-123456"
@@ -190,37 +191,20 @@ async def test_sse_client_disconnect_aborts_model_stream_and_records_aborted_tel
 
 
 @pytest.mark.asyncio
-async def test_async_web_fetch_embeddings_and_memory_middlewares_non_blocking():
-    """验证 web_fetch 异步调用、向量 aembed_one 与记忆中间件 aafter_agent 异步接口完备可用。"""
+async def test_async_web_fetch_and_memory_middleware_non_blocking():
+    """验证 web_fetch 异步调用与统一 MemoryMiddleware aafter_agent 异步接口完备可用。"""
     from langgraph.store.memory import InMemoryStore
-    from src.agent.memory.embeddings import OpenAICompatibleEmbeddingProvider
-    from src.agent.middlewares.memory_consolidation import MemoryConsolidationMiddleware
-    from src.agent.middlewares.memory_update import MemoryUpdateMiddleware
+    from src.agent.middlewares.memory import MemoryMiddleware
     from src.agent.tools.web_fetch import web_fetch
 
-    # 1. 记忆中间件必须具备原生异步 aafter_agent 钩子
+    # 1. 统一记忆中间件必须具备原生异步 aafter_agent 钩子
     store = InMemoryStore()
-    up_mw = MemoryUpdateMiddleware(store=store, user_id="u-async")
-    con_mw = MemoryConsolidationMiddleware(store=store, user_id="u-async")
+    mem_mw = MemoryMiddleware(store=store, user_id="u-async")
     state = {"messages": [SimpleNamespace(type="human", content="记住我默认偏好折线图")]}
     rt = SimpleNamespace(config={"configurable": {"thread_id": "th-async-mem"}})
-    await up_mw.aafter_agent(state, rt)
-    await con_mw.aafter_agent(state, rt)
+    await mem_mw.aafter_agent(state, rt)
 
-    # 2. EmbeddingProvider 具备原生异步 aembed_one
-    def _mock_embed(req: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"data": [{"embedding": [0.5, 0.5, 0.5]}]})
-
-    provider = OpenAICompatibleEmbeddingProvider(
-        api_base="https://api.example.org/v1",
-        api_key="sk-test",
-        model_name="bge-m3",
-        transport=httpx.MockTransport(_mock_embed),
-    )
-    vec = await provider.aembed_one("谐波减速机")
-    assert vec == [0.5, 0.5, 0.5]
-
-    # 3. web_fetch.ainvoke 原生异步执行
+    # 2. web_fetch.ainvoke 原生异步执行
     with patch("src.agent.tools.web_fetch.validate_public_http_url", return_value=None), patch(
         "src.agent.tools.web_fetch._async_safe_http_get",
         AsyncMock(return_value=httpx.Response(200, headers={"content-type": "text/html"}, text="<h1>报价 2680 元</h1>")),

@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
-from ...agent.backends.sandbox_holder import bind_sandbox, reset_sandbox
+from ...agent.backends import bind_sandbox, reset_sandbox
 from ...agent.backends.sandbox_manager import sandbox_manager
 from ...agent.log_utils import web_logger
 from ...agent.middlewares.shadow_write_shield import shadow_execution_context

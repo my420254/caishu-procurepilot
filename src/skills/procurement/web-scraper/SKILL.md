@@ -1,27 +1,19 @@
 ---
 name: web-scraper
-description: 结构化HTML/表格提取技能 - 在断网沙箱内将 HTML 清洗提取为结构化 JSON（标题、选择器正文、二维表格、链接）
-when_to_use: 当需要从已获取的 HTML 报价页面中提取结构化表格与链接 JSON 时使用；公网检索与页面拉取请先调用宿主机 web_search / web_fetch 工具。
-scope: procurement
-version: 1.0.0
+description: 多源公网选型规格表与阶梯报价横向归一化规程（基于 web_search + 批量 web_fetch）。
+when_to_use: 需要对比多个外部渠道的价格阶梯、筛选同规格替代件或整理工业品选型参数矩阵时调用。
+required_tools:
+  - web_search
+  - web_fetch
 ---
 
-# 结构化网页解析技能
+# 多源选型与报价横向归一化规程
 
-## 概述
-在断网沙箱环境中解析已落盘的 HTML 页面，提取页面标题、CSS 选择器文本、所有二维表格（`tables`）与超链接列表，输出标准 JSON 供后续 `pandas` 比价计算。
+## 1. 检索-抓取两阶段流水线
+1. **候选 URL 发现**：使用 `web_search` 围绕精确型号或关键技术参数（如额定扭矩、分辨率、减速比、重复定位精度）检索 2～4 个独立公开来源（原厂选型手册页、MRO 平台、现货分销商）。
+2. **并发精取与清洗**：对高相关 URL 逐一调用 `web_fetch` 获取纯文本，按「来源渠道 × 型号尾缀 × 含税等价单价 × MOQ × 货期」结构化归并。
 
-## 使用方式
-```bash
-python /skills/procurement/web-scraper/scraper.py --input /workspace/page.html --output /workspace/output/scraped.json
-```
-
-## 参数说明
-| 参数 | 必填 | 说明 |
-|------|------|------|
-| `--input` | 是 | 沙箱内待解析 HTML 文件路径 |
-| `--output` | 否 | 输出 JSON 路径，默认 `/workspace/output/scraped.json` |
-| `--selector` | 否 | CSS 选择器，默认 `body` |
-
-## 依赖
-- 仅使用沙箱预装 `beautifulsoup4`（`html.parser`）与 Python 标准库，零外网访问、零运行时安装。
+## 2. 归一化与交叉印证准则
+- 不同渠道单位/货币/税率不一致时，统一折算为 **人民币含 13% 增值税单价（CNY/件）** 后再做横向排列，并保留原始报价括号注记。
+- 若多源报价极端离散（最高与最低相差 $>2\times$），必须核对是否混入了附件/线缆/单编码器与整机套组，未确认前禁止直接给出最低价推荐。
+- 若需将多源采集结果做复杂清洗或分组统计，可将结构化 JSON 写入沙箱 `/workspace/data/` 后用 Python `pandas` 完成精确汇总。

@@ -34,8 +34,7 @@ def test_hollow_middlewares_deleted_and_active_middlewares_importable():
 
 def test_custom_opensandbox_binary_roundtrip_and_dead_methods_removed():
     """通过公共接口 write_file / upload_files / download_files 验证 >150KB 二进制无损往返，且危险在线安装方法已移除。"""
-    from src.agent.backends.custom_opensandbox import CustomOpenSandbox
-    from src.agent.backends.sandbox_setup import SandboxConfig, create_secure_sandbox
+    from src.agent.backends import CustomOpenSandbox, SandboxConfig, create_secure_sandbox
 
     for dead_method in (
         "pip_install",

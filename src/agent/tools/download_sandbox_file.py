@@ -19,7 +19,7 @@ import shlex
 from pathlib import Path
 from langchain_core.tools import tool
 
-from ..backends.sandbox_holder import get_sandbox
+from ..backends import get_sandbox
 from ..log_utils import agent_logger
 from ..runtime_context import get_current_user_id
 

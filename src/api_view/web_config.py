@@ -14,7 +14,7 @@ from typing import Mapping
 
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 
-from ..agent.env_utils import get_env
+from ..agent.config import get_env
 
 VALID_APP_ENVS = frozenset({"development", "test", "staging", "production"})
 

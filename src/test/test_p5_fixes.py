@@ -11,7 +11,8 @@ if str(ROOT) not in sys.path:
 
 
 def test_sandbox_workspace_allows_exec_for_c_extensions():
-    from src.agent.backends import sandbox_setup
+    import docker
+    from src.agent.backends import SandboxConfig, create_secure_sandbox
 
     captured = {}
 
@@ -21,7 +22,7 @@ def test_sandbox_workspace_allows_exec_for_c_extensions():
 
         def get(self, _name):
             if self.created is None:
-                raise sandbox_setup.docker.errors.NotFound("not found")
+                raise docker.errors.NotFound("not found")
             return self.created
 
         def run(self, **kwargs):
@@ -38,8 +39,8 @@ def test_sandbox_workspace_allows_exec_for_c_extensions():
         images=SimpleNamespace(get=lambda *a, **k: None),
         close=lambda: None,
     )
-    with patch.object(sandbox_setup.docker, "from_env", return_value=fake_client):
-        sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig())
+    with patch.object(docker, "from_env", return_value=fake_client):
+        create_secure_sandbox(SandboxConfig())
     tmpfs = captured.get("tmpfs") or {}
     assert "/workspace" in tmpfs, f"expected /workspace in tmpfs, got {tmpfs}"
     assert "noexec" not in tmpfs["/workspace"], f"/workspace must allow exec, got {tmpfs['/workspace']}"

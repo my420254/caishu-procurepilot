@@ -12,8 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.agent.backends.custom_opensandbox import CustomOpenSandbox
-from src.agent.backends.sandbox_holder import bind_sandbox, reset_sandbox, set_sandbox
+from src.agent.backends import CustomOpenSandbox, bind_sandbox, reset_sandbox, set_sandbox
 from src.agent.tools import chart_generator, download_sandbox_file
 
 

@@ -168,7 +168,7 @@ def test_role_scoped_builtin_skills_filtering():
 
     # Warehouse can read inventory-optimizer, but is blocked from procurement web/price skills
     content, _ = wh_catalog.read("builtin/procurement/inventory-optimizer/SKILL.md")
-    assert "库存优化" in content
+    assert "净库存" in content
     for blocked_id in (
         "builtin/procurement/web-content-fetcher/SKILL.md",
         "builtin/procurement/web-scraper/SKILL.md",

@@ -16,15 +16,14 @@ from deepagents.backends.sandbox import (
 )
 from langchain_core.messages import HumanMessage
 
-from src.agent.backends.sandbox_holder import (
+from src.agent.backends import (
+    SandboxBackendProxy,
     bind_sandbox,
     get_sandbox,
     reset_sandbox,
     set_sandbox,
 )
-from src.agent.backends.sandbox_proxy import SandboxBackendProxy
 from src.agent.middlewares.sandbox_health import SandboxHealthMiddleware
-from src.agent.middlewares.skills_sync import SkillsSyncMiddleware
 from src.api_view.postgres_store import PostgresKVStore
 from src.agent.harness import (
     HarnessPhaseMiddleware,
@@ -179,23 +178,18 @@ class HealthRecoveryTests(unittest.TestCase):
 
 
 class SkillsLifecycleTests(unittest.TestCase):
-    def test_core_skills_resync_after_proxy_generation_changes(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            skills_dir = Path(temp_dir) / "skills"
-            skill_file = skills_dir / "demo" / "SKILL.md"
-            skill_file.parent.mkdir(parents=True)
-            skill_file.write_text("name: demo\ndescription: test\n", encoding="utf-8")
+    def test_bootstrap_sandbox_rehydrates_skills_after_proxy_generation_changes(self):
+        from src.agent.main_agent import bootstrap_sandbox
 
-            first = FakeSandbox("first")
-            proxy = SandboxBackendProxy(first)
-            middleware = SkillsSyncMiddleware(skills_dir=skills_dir, sandbox_backend=proxy)
-            middleware.sync_now()
-            self.assertIn("/skills/demo/SKILL.md", first.files)
+        first = FakeSandbox("first")
+        proxy = SandboxBackendProxy(first)
+        bootstrap_sandbox(proxy)
+        self.assertTrue(any("tar -xzf" in cmd for cmd in first.commands))
 
-            replacement = FakeSandbox("replacement")
-            proxy.replace_backend(replacement)
-            middleware.sync_now()
-            self.assertIn("/skills/demo/SKILL.md", replacement.files)
+        replacement = FakeSandbox("replacement")
+        proxy.replace_backend(replacement)
+        bootstrap_sandbox(proxy)
+        self.assertTrue(any("tar -xzf" in cmd for cmd in replacement.commands))
 
 
 class IsolationTests(unittest.TestCase):

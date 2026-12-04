@@ -319,7 +319,8 @@ async def test_agent_loader_lru_eviction_respects_active_locks():
 
 
 def test_sandbox_fail_closed_by_default(monkeypatch: pytest.MonkeyPatch):
-    from src.agent.backends import sandbox_setup
+    import docker
+    from src.agent.backends import SandboxConfig, create_secure_sandbox
     from src.agent.main_agent import create_main_agent
 
     monkeypatch.delenv("ALLOW_UNSAFE_LOCAL_SHELL", raising=False)
@@ -333,7 +334,7 @@ def test_sandbox_fail_closed_by_default(monkeypatch: pytest.MonkeyPatch):
     # 2. 安全参数建容器失败时 create_secure_sandbox 必须 Fail-Closed 报错阻断
     class _FailingContainers:
         def get(self, _name):
-            raise sandbox_setup.docker.errors.NotFound("missing")
+            raise docker.errors.NotFound("missing")
 
         def run(self, **_kwargs):
             raise RuntimeError("seccomp unsupported")
@@ -343,6 +344,6 @@ def test_sandbox_fail_closed_by_default(monkeypatch: pytest.MonkeyPatch):
         images=SimpleNamespace(get=lambda *a, **k: None),
         close=lambda: None,
     )
-    with patch.object(sandbox_setup.docker, "from_env", return_value=fake_client):
+    with patch.object(docker, "from_env", return_value=fake_client):
         with pytest.raises(RuntimeError, match="Fail-Closed"):
-            sandbox_setup.create_secure_sandbox(sandbox_setup.SandboxConfig())
+            create_secure_sandbox(SandboxConfig())

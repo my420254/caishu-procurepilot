@@ -27,7 +27,7 @@ from .rate_limit import WEB_REQUESTS_TOTAL, web_rate_limiter
 from .web_config import close_pg_pool, validate_production_env
 from ..agent.backends.sandbox_manager import sandbox_manager
 from ..agent.config import SANDBOX_MAINTENANCE_INTERVAL_SECONDS, SANDBOX_WARM_POOL_SIZE
-from ..agent.env_utils import get_env
+from ..agent.config import get_env
 from ..agent.log_utils import web_logger
 
 

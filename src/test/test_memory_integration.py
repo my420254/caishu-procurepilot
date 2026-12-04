@@ -14,9 +14,7 @@ from src.test.test_memory_layer import FakeStore, Msg
 from src.agent.memory.keeper import MemoryKeeper
 from src.agent.memory.extractor import extract_preferences
 from src.agent.memory.config import MemoryConfig
-from src.agent.middlewares.memory_consolidation import MemoryConsolidationMiddleware
-from src.agent.middlewares.memory_update import MemoryUpdateMiddleware
-from src.agent.middlewares.warm_memory import WarmMemoryMiddleware, WARM_MEMORY_SLOT
+from src.agent.middlewares.memory import MemoryMiddleware, WARM_MEMORY_SLOT
 
 
 class Capture(AgentMiddleware):
@@ -41,9 +39,7 @@ class MemoryIntegrationTests(unittest.TestCase):
             agent = create_agent(
                 model=FakeListChatModel(responses=['done']),
                 system_prompt='Keep this instruction. ' + WARM_MEMORY_SLOT,
-                middleware=[WarmMemoryMiddleware(store, 'u1'), capture,
-                            MemoryUpdateMiddleware(store, 'u1'),
-                            MemoryConsolidationMiddleware(store, 'u1')],
+                middleware=[MemoryMiddleware(store, 'u1'), capture],
                 checkpointer=InMemorySaver(),
             )
             for tid, question in [('A', 'Compare suppliers'), ('B', 'Check inventory')]:
@@ -65,7 +61,7 @@ class MemoryIntegrationTests(unittest.TestCase):
         MemoryKeeper(store, 'other').upsert_semantic('private', 'OTHER-USER-SECRET')
         MemoryKeeper(store, 'u1').upsert_semantic('note', 'own-memory')
         agent = create_agent(model=FakeListChatModel(responses=['done']),
-                             middleware=[WarmMemoryMiddleware(store, 'u1'), capture])
+                             middleware=[MemoryMiddleware(store, 'u1'), capture])
         agent.invoke({'messages': [('user', 'hello')]})
         self.assertIn('own-memory', capture.prompts[0])
         self.assertNotIn('OTHER-USER-SECRET', capture.prompts[0])
@@ -73,7 +69,7 @@ class MemoryIntegrationTests(unittest.TestCase):
     def test_missing_thread_does_not_write_shared_unknown(self):
         from langgraph.runtime import Runtime
         store = FakeStore()
-        MemoryConsolidationMiddleware(store, 'u1').after_agent(
+        MemoryMiddleware(store, 'u1').after_agent(
             {'messages': [Msg('human', 'hello')]}, Runtime())
         self.assertEqual(MemoryKeeper(store, 'u1').list_items('episodic'), [])
 
@@ -88,7 +84,7 @@ class MemoryIntegrationTests(unittest.TestCase):
         store = FakeStore()
         keeper = MemoryKeeper(store, 'u1')
         keeper.merge_preferences({'preferred_chart_type': 'bar'})
-        MemoryUpdateMiddleware(store, 'u1').after_agent(
+        MemoryMiddleware(store, 'u1').after_agent(
             {'messages': [Msg('human', '以后用饼图'), Msg('ai', 'ok'), Msg('human', '你好')]}, Runtime())
         self.assertEqual(keeper.load_preferences()['preferred_chart_type'], 'bar')
 
@@ -102,26 +98,12 @@ class MemoryIntegrationTests(unittest.TestCase):
         finally:
             importlib.reload(config)
 
-    def test_llm_extraction_enabled_and_fallback(self):
-        from langgraph.runtime import Runtime
-        store = FakeStore()
-        middleware = MemoryUpdateMiddleware(store, 'u1', MemoryConfig(llm_extraction_enabled=True))
-        with patch('src.agent.config.get_llm', return_value=object()), patch(
-            'src.agent.memory.extractor.llm_extract_preferences', return_value={'preferred_language': 'en'}
-        ) as extract:
-            middleware.after_agent({'messages': [Msg('human', 'Remember my language')]}, Runtime())
-            extract.assert_called_once()
-        self.assertEqual(MemoryKeeper(store, 'u1').load_preferences()['preferred_language'], 'en')
-        with patch('src.agent.config.get_llm', side_effect=RuntimeError('offline')):
-            middleware.after_agent({'messages': [Msg('human', '以后用饼图')]}, Runtime())
-        self.assertEqual(MemoryKeeper(store, 'u1').load_preferences()['preferred_chart_type'], 'pie')
-
     def test_warm_prompt_is_bounded_and_store_failure_safe(self):
         for store in [FakeStore(), FakeStore(fail=True)]:
             MemoryKeeper(store, 'u1').upsert_semantic('large', 'x' * 10000)
             capture = Capture()
             agent = create_agent(model=FakeListChatModel(responses=['done']),
-                                 middleware=[WarmMemoryMiddleware(store, 'u1'), capture])
+                                 middleware=[MemoryMiddleware(store, 'u1'), capture])
             agent.invoke({'messages': [('user', 'hello')]})
             self.assertLess(len(capture.prompts[0]), 4300)
 

@@ -63,8 +63,6 @@ class MemoryConfig:
     warm_brief_chars: int = 160         # 注入 system_prompt 的单条摘要长度
     max_warm_episodes: int = 5          # WARM 层注入的近况条数
 
-    # --- 提取 ---
-    llm_extraction_enabled: bool = False  # 是否启用 LLM 抽取（默认走确定性规则，零额外成本）
     memory_tools_enabled: bool = True     # 是否向 Agent 暴露 read_memory / remember
 
     @classmethod
@@ -93,17 +91,8 @@ class MemoryConfig:
             episode_summary_chars=_env_int("MEMORY_EPISODE_SUMMARY_CHARS", 400),
             warm_brief_chars=_env_int("MEMORY_WARM_BRIEF_CHARS", 160),
             max_warm_episodes=_env_int("MEMORY_MAX_WARM_EPISODES", 5),
-            llm_extraction_enabled=_env_bool("MEMORY_LLM_EXTRACTION", False),
             memory_tools_enabled=_env_bool("MEMORY_TOOLS_ENABLED", True),
         )
 
-
-# 当安装了可选的应用依赖（如 python-dotenv）时加载 .env；
-# 纯记忆核心单元测试可仅依靠 Python 标准库独立运行而不依赖 dotenv。
-try:
-    from .. import env_utils as _env_utils
-except ModuleNotFoundError as exc:
-    if exc.name != "dotenv":
-        raise
 
 DEFAULT_MEMORY_CONFIG = MemoryConfig.from_env()

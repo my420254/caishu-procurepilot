@@ -280,52 +280,20 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool], role:
 
 
 def get_delegation_context_prompt(configs: list[dict]) -> str:
-    """生成主Agent的委派上下文提示词片段
-    
-    告诉主Agent在委派任务给子Agent时，应该传递哪些上下文信息。
-    这个提示词会被注入到主Agent的系统提示词中。
-    
-    Args:
-        configs: 子Agent配置列表
-    
-    Returns:
-        格式化的上下文协议提示词字符串
-    """
-    sections = []  # 存储每个子Agent的协议说明
-    
-    # 遍历每个子Agent配置
+    """生成主 Agent 的紧凑委派上下文协议摘要（避免与子 Agent 提示词重复堆砌字段）。"""
+    sections = []
     for config in configs:
-        # 获取 context_protocol 配置
         protocol = config.get("context_protocol")
-        
-        # 如果没有配置上下文协议，跳过该子Agent
         if not protocol:
             continue
-        
-        # 获取输入上下文字段列表
         input_ctx = protocol.get("input_context", [])
-        
-        # 构建该子Agent的协议说明行
-        lines = [f"\n### 委派给 {config['name']} 时的上下文传递要求"]
-        
-        # 遍历每个上下文字段定义
-        for field_def in input_ctx:
-            field = field_def.get("field", "")  # 字段名
-            desc = field_def.get("description", "")  # 字段描述
-            required = field_def.get("required", False)  # 是否必填
-            
-            # 根据是否必填添加标记
-            marker = "**[必填]**" if required else "[可选]"
-            
-            # 添加字段说明行
-            lines.append(f"- {marker} `{field}`: {desc}")
-        
-        # 将该子Agent的协议说明添加到节列表
-        sections.append("\n".join(lines))
-    
-    # 如果有协议说明，组装成完整的提示词片段
-    if sections:
-        return "\n## 子Agent委派上下文协议\n" + "\n".join(sections)
-    else:
-        # 没有配置任何上下文协议，返回空字符串
+        required = [f"`{f['field']}`" for f in input_ctx if f.get("required") and f.get("field")]
+        optional = [f"`{f['field']}`" for f in input_ctx if not f.get("required") and f.get("field")]
+        parts = [f"- **{config['name']}**：必填 {', '.join(required) or '无'}"]
+        if optional:
+            parts.append(f"；可选 {', '.join(optional)}")
+        sections.append("".join(parts))
+
+    if not sections:
         return ""
+    return "\n## 子Agent委派参数契约\n" + "\n".join(sections)

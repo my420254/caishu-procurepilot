@@ -22,14 +22,295 @@
 """
 import threading
 import uuid
-from typing import Dict, Optional
+from contextvars import ContextVar, Token
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import docker
+from deepagents.backends.sandbox import (
+    BaseSandbox,
+    ExecuteResponse,
+    FileDownloadResponse,
+    FileUploadResponse,
+)
 
 from .custom_opensandbox import CustomOpenSandbox
-from .sandbox_setup import SandboxConfig, create_secure_sandbox
-from ..config import SANDBOX_IDLE_TIMEOUT_MINUTES, SANDBOX_WARM_POOL_SIZE
+from ..config import (
+    SANDBOX_IDLE_TIMEOUT_MINUTES,
+    SANDBOX_IMAGE,
+    SANDBOX_NETWORK_MODE,
+    SANDBOX_WARM_POOL_SIZE,
+    SANDBOX_WORK_DIR,
+)
 from ..log_utils import sandbox_logger
 from ..observability import measured
+
+
+# ============================================================
+# 7 层安全加固沙箱配置与构建（严格 Fail-Closed）
+# ============================================================
+
+SECCOMP_PROFILE_PATH = Path(__file__).parent / "seccomp.json"
+
+
+@dataclass
+class SandboxConfig:
+    """断网报表沙箱配置（严格禁止不安全宿主机降级）。"""
+
+    name: str = "erp-sandbox"
+    image: str = field(default_factory=lambda: SANDBOX_IMAGE)
+    work_dir: str = field(default_factory=lambda: SANDBOX_WORK_DIR)
+    memory_limit: str = "512m"
+    memswap_limit: str = "512m"
+    cpu_limit: float = 1.0
+    pids_limit: int = 100
+    network_mode: str = field(default_factory=lambda: SANDBOX_NETWORK_MODE)
+    read_only: bool = True
+    no_new_privileges: bool = True
+    cap_drop: list[str] = field(default_factory=lambda: ["ALL"])
+    cap_add: list[str] = field(default_factory=lambda: ["CHOWN", "SETUID", "SETGID"])
+    seccomp_profile: Optional[str] = field(
+        default_factory=lambda: (
+            str(SECCOMP_PROFILE_PATH) if SECCOMP_PROFILE_PATH.exists() else None
+        )
+    )
+    tmpfs_mounts: dict[str, str] = field(
+        default_factory=lambda: {
+            "/tmp": "size=100m,noexec",
+            "/workspace": "size=200m",
+            "/skills": "size=50m",
+        }
+    )
+    runtimes: list[str] = field(default_factory=lambda: ["python"])
+
+
+def create_secure_sandbox(
+    config: Optional[SandboxConfig] = None,
+    force_recreate: bool = False,
+) -> CustomOpenSandbox:
+    """创建或连接 7 层安全加固的断网 Docker 沙箱；任何策略异常一律 Fail-Closed 抛出 RuntimeError。"""
+    if config is None:
+        config = SandboxConfig()
+
+    client = docker.from_env()
+    try:
+        try:
+            existing = client.containers.get(config.name)
+            if force_recreate:
+                sandbox_logger.info(f"Force recreating container: {config.name}")
+                existing.stop(timeout=5)
+                existing.remove(force=True)
+            elif existing.status == "running":
+                sandbox_logger.info(f"Reusing running container: {config.name}")
+                return CustomOpenSandbox(container_name=config.name)
+            else:
+                sandbox_logger.info(
+                    f"Container {config.name} status={existing.status}, removing and recreating..."
+                )
+                existing.remove(force=True)
+        except docker.errors.NotFound:
+            pass
+
+        security_opts = []
+        if config.no_new_privileges:
+            security_opts.append("no-new-privileges:true")
+        if config.seccomp_profile and Path(config.seccomp_profile).exists():
+            seccomp_json = Path(config.seccomp_profile).read_text(encoding="utf-8")
+            security_opts.append(f"seccomp={seccomp_json}")
+
+        host_config_kwargs = {
+            "mem_limit": config.memory_limit,
+            "memswap_limit": config.memswap_limit,
+            "nano_cpus": int(config.cpu_limit * 1e9),
+            "pids_limit": config.pids_limit,
+            "network_mode": config.network_mode,
+            "read_only": config.read_only,
+            "cap_drop": config.cap_drop,
+            "cap_add": config.cap_add,
+            "security_opt": security_opts,
+            "tmpfs": config.tmpfs_mounts,
+        }
+        environment = {
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUNBUFFERED": "1",
+            "MPLBACKEND": "Agg",
+            "HOME": "/tmp",
+            "PYTHONPATH": "/workspace/python-packages",
+        }
+
+        sandbox_logger.info(
+            f"Creating secure sandbox: {config.name} "
+            f"(image={config.image}, memory={config.memory_limit}, "
+            f"cpu={config.cpu_limit}, network={config.network_mode})"
+        )
+        container = client.containers.run(
+            image=config.image,
+            name=config.name,
+            command="sleep infinity",
+            detach=True,
+            working_dir=config.work_dir,
+            environment=environment,
+            **host_config_kwargs,
+        )
+        sandbox_logger.info(f"Secure sandbox created: {config.name} ({container.id[:12]})")
+    except Exception as exc:
+        raise RuntimeError(
+            f"Secure sandbox creation failed (Fail-Closed, no unsafe fallback): {exc}"
+        ) from exc
+    finally:
+        client.close()
+
+    sandbox = CustomOpenSandbox(container_name=config.name)
+    if "python" in (config.runtimes or []):
+        resp = sandbox.execute("python3 --version")
+        if resp.exit_code != 0:
+            raise RuntimeError("Python3 missing inside sandbox image")
+        pkg_resp = sandbox.execute("python3 -c 'import matplotlib, pandas, numpy'")
+        if pkg_resp.exit_code != 0:
+            sandbox_logger.warning(
+                "Pre-baked Python packages missing in sandbox image; rebuild with Dockerfile.sandbox"
+            )
+    return sandbox
+
+
+# ============================================================
+# 请求级沙箱绑定（ContextVar + 租户注册表）
+# ============================================================
+
+DEFAULT_USER_ID = "default_user"
+_request_sandbox: ContextVar[Any | None] = ContextVar("erp_agent_request_sandbox", default=None)
+_sandboxes_by_user: dict[str, Any] = {}
+_registry_lock = threading.RLock()
+
+
+def set_sandbox(sandbox: Any | None, user_id: str = DEFAULT_USER_ID) -> None:
+    """注册或移除某位用户的稳定沙箱 Proxy。"""
+    with _registry_lock:
+        if sandbox is None:
+            _sandboxes_by_user.pop(user_id, None)
+        else:
+            _sandboxes_by_user[user_id] = sandbox
+
+
+def get_sandbox(user_id: str | None = None) -> Any | None:
+    """获取当前请求的沙箱；非请求上下文时可按用户查注册表。"""
+    sandbox = _request_sandbox.get()
+    if sandbox is not None:
+        return sandbox
+    with _registry_lock:
+        return _sandboxes_by_user.get(user_id or DEFAULT_USER_ID)
+
+
+def bind_sandbox(user_id: str) -> Token[Any | None]:
+    """将某位用户的沙箱绑定到当前协程，返回可在 finally 中复位的 token。"""
+    with _registry_lock:
+        sandbox = _sandboxes_by_user.get(user_id)
+    return _request_sandbox.set(sandbox)
+
+
+def reset_sandbox(token: Token[Any | None]) -> None:
+    """结束请求时恢复上层 ContextVar 值。"""
+    _request_sandbox.reset(token)
+
+
+def has_sandbox(user_id: str | None = None) -> bool:
+    """检查当前请求（或指定用户）的沙箱是否可用。"""
+    sandbox = get_sandbox(user_id)
+    if sandbox is None:
+        return False
+    try:
+        return bool(sandbox.ping())
+    except Exception:
+        return False
+
+
+# ============================================================
+# 可热替换的沙箱代理
+# ============================================================
+
+class SandboxBackendProxy(BaseSandbox):
+    """为 DeepAgents 提供稳定的、可热替换的 ``BaseSandbox`` 句柄。"""
+
+    def __init__(self, backend: Optional[BaseSandbox] = None):
+        self._backend = backend
+        self._lock = threading.RLock()
+        self._generation = 0
+
+    @property
+    def backend(self) -> BaseSandbox:
+        with self._lock:
+            if self._backend is None:
+                raise RuntimeError("No sandbox backend available")
+            return self._backend
+
+    @property
+    def generation(self) -> int:
+        with self._lock:
+            return self._generation
+
+    @property
+    def id(self) -> str:
+        return self.backend.id
+
+    @property
+    def container_name(self) -> str:
+        return str(getattr(self.backend, "container_name", ""))
+
+    @property
+    def container_id(self) -> str:
+        return str(getattr(self.backend, "container_id", ""))
+
+    def replace_backend(self, new_backend: BaseSandbox) -> None:
+        """原子替换底层容器连接，保持 Proxy 对象本身不变。"""
+        if new_backend is None:
+            raise ValueError("new_backend must not be None")
+        with self._lock:
+            old_backend = self._backend
+            self._backend = new_backend
+            self._generation += 1
+        if old_backend is not None and old_backend is not new_backend:
+            try:
+                destroy = getattr(old_backend, "destroy", None)
+                if callable(destroy):
+                    destroy()
+            except Exception as exc:
+                sandbox_logger.warning(f"Failed to disconnect old sandbox backend: {exc}")
+        sandbox_logger.info(
+            f"Sandbox backend hot-swapped (generation={self.generation}, id={getattr(new_backend, 'id', 'unknown')})"
+        )
+
+    def execute(self, command: str, *, timeout: int | None = None) -> ExecuteResponse:
+        return self.backend.execute(command, timeout=timeout)
+
+    def upload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
+        return self.backend.upload_files(files)
+
+    def download_files(self, paths: list[str]) -> list[FileDownloadResponse]:
+        return self.backend.download_files(paths)
+
+    def ping(self) -> bool:
+        try:
+            ping = getattr(self.backend, "ping", None)
+            if callable(ping):
+                return bool(ping())
+            return self.execute("echo ok", timeout=5).exit_code == 0
+        except Exception:
+            return False
+
+    def destroy(self) -> None:
+        try:
+            destroy = getattr(self.backend, "destroy", None)
+            if callable(destroy):
+                destroy()
+        except RuntimeError:
+            return
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self.backend, name)
 
 
 # ============================================================

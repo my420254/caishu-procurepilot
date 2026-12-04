@@ -41,22 +41,22 @@ def test_sandbox_image_actually_runs_offline_with_prebaked_packages_and_cjk_font
 
 def test_sandbox_defaults_to_prebaked_image_and_offline_network(monkeypatch: pytest.MonkeyPatch):
     import importlib
-    import src.agent.backends.sandbox_setup as sandbox_setup_mod
+    sandbox_mgr_mod = importlib.import_module("src.agent.backends.sandbox_manager")
     import src.agent.config as config_mod
 
     monkeypatch.delenv("SANDBOX_IMAGE", raising=False)
     monkeypatch.delenv("SANDBOX_NETWORK_MODE", raising=False)
-    with patch("src.agent.env_utils.load_dotenv"):
+    with patch("src.agent.config.load_dotenv"):
         importlib.reload(config_mod)
-        importlib.reload(sandbox_setup_mod)
+        importlib.reload(sandbox_mgr_mod)
         assert config_mod.SANDBOX_IMAGE == "erp-sandbox:latest"
         assert config_mod.SANDBOX_NETWORK_MODE == "none"
-        cfg = sandbox_setup_mod.SandboxConfig()
+        cfg = sandbox_mgr_mod.SandboxConfig()
         assert cfg.image == "erp-sandbox:latest"
         assert cfg.network_mode == "none"
 
     importlib.reload(config_mod)
-    importlib.reload(sandbox_setup_mod)
+    importlib.reload(sandbox_mgr_mod)
 
 
 def test_generate_chart_never_runs_pip_install_and_fails_loudly_if_missing():
@@ -105,19 +105,20 @@ def test_generate_chart_never_runs_pip_install_and_fails_loudly_if_missing():
 
 
 def test_create_secure_sandbox_passes_json_seccomp_profile_not_path():
+    import importlib
     from types import SimpleNamespace
     from unittest.mock import MagicMock
-    from src.agent.backends.sandbox_setup import SandboxConfig, create_secure_sandbox
+    sandbox_mgr_mod = importlib.import_module("src.agent.backends.sandbox_manager")
 
     mock_client = MagicMock()
     mock_client.containers.get.side_effect = __import__("docker").errors.NotFound("none")
     mock_client.containers.run.return_value = SimpleNamespace(id="abc123456789", status="running")
 
     with (
-        patch("src.agent.backends.sandbox_setup.docker.from_env", return_value=mock_client),
-        patch("src.agent.backends.sandbox_setup.CustomOpenSandbox", return_value=MagicMock()),
+        patch.object(sandbox_mgr_mod.docker, "from_env", return_value=mock_client),
+        patch.object(sandbox_mgr_mod, "CustomOpenSandbox", return_value=MagicMock()),
     ):
-        create_secure_sandbox(SandboxConfig(name="test-seccomp", runtimes=[]))
+        sandbox_mgr_mod.create_secure_sandbox(sandbox_mgr_mod.SandboxConfig(name="test-seccomp", runtimes=[]))
 
     _, kwargs = mock_client.containers.run.call_args
     assert kwargs["network_mode"] == "none"

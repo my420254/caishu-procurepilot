@@ -93,9 +93,7 @@ def create_main_agent(
     grader_llm = get_llm(thinking=False)
 
     # 1. 受管断网 Docker 沙箱（严禁任何宿主机 LocalShell 逃生降级）
-    from .backends.sandbox_holder import set_sandbox
-    from .backends.sandbox_manager import sandbox_manager
-    from .backends.sandbox_proxy import SandboxBackendProxy
+    from .backends import SandboxBackendProxy, sandbox_manager, set_sandbox
 
     try:
         raw_sandbox = sandbox_manager.get_sandbox(user_context.user_id)
@@ -161,15 +159,12 @@ def create_main_agent(
 
     # 4. 组装中间件栈与审查策略
     from .harness import HarnessPhaseMiddleware, load_harness_config
-    from .middlewares.memory_consolidation import MemoryConsolidationMiddleware
-    from .middlewares.memory_update import MemoryUpdateMiddleware
+    from .middlewares.memory import WARM_MEMORY_SLOT, MemoryMiddleware
     from .middlewares.review_gate import ReviewExecutionGate, SafeRubricMiddleware
     from .middlewares.sandbox_health import SandboxHealthMiddleware
     from .middlewares.shadow_write_shield import ShadowWriteShieldMiddleware
-    from .middlewares.skills_sync import SkillsSyncMiddleware
     from .middlewares.stock_idempotency import WriteIdempotencyMiddleware
     from .middlewares.tool_loop_guard import ToolLoopGuardMiddleware
-    from .middlewares.warm_memory import WARM_MEMORY_SLOT, WarmMemoryMiddleware
     from .variants import get_variant_spec
 
     variant_spec = get_variant_spec(variant)
@@ -192,13 +187,7 @@ def create_main_agent(
         else None
     )
 
-    skills_sync_middleware = SkillsSyncMiddleware(skills_dir=SKILLS_DIR, sandbox_backend=sandbox_backend)
-    skills_sync_middleware.prime_from_local()
-
-    def _rehydrate_after_sandbox_rebuild(_replacement) -> None:
-        bootstrap_sandbox(sandbox_backend)
-        skills_sync_middleware.invalidate()
-        skills_sync_middleware.sync_now()
+    main_tool_names = {getattr(t, "name", "") for t in main_tools}
 
     middlewares = [
         ShadowWriteShieldMiddleware(),
@@ -208,15 +197,12 @@ def create_main_agent(
             sandbox_manager=sandbox_manager,
             user_id=user_context.user_id,
             sandbox_backend=sandbox_backend,
-            on_rebuild=_rehydrate_after_sandbox_rebuild,
+            on_rebuild=lambda _replacement: bootstrap_sandbox(sandbox_backend),
             check_interval=SANDBOX_HEALTH_CHECK_INTERVAL_SECONDS,
         ),
         HarnessPhaseMiddleware(config=harness_cfg, router_model=router_llm),
-        WarmMemoryMiddleware(store=store, user_id=user_context.user_id),
-        ProgressiveSkillsMiddleware(skill_catalog),
-        skills_sync_middleware,
-        MemoryUpdateMiddleware(store=store, user_id=user_context.user_id),
-        MemoryConsolidationMiddleware(store=store, user_id=user_context.user_id),
+        MemoryMiddleware(store=store, user_id=user_context.user_id),
+        ProgressiveSkillsMiddleware(skill_catalog, available_tools=main_tool_names),
         SafeRubricMiddleware(model=grader_llm, max_iterations=review_max_iterations),
         ReviewExecutionGate(harness_cfg),
         ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS),
@@ -237,7 +223,6 @@ def create_main_agent(
         skill_slot=SLOT,
     )
 
-    main_tool_names = {getattr(t, "name", "") for t in main_tools}
     main_interrupt_on = {k: v for k, v in INTERRUPT_ON_TOOLS.items() if k in main_tool_names} or None
 
     agent = create_deep_agent(
@@ -255,10 +240,7 @@ def create_main_agent(
         name="procurement-main-agent",
     )
 
-    try:
-        setattr(agent, "_caishu_variant", variant_spec.name)
-    except Exception:
-        pass
+    agent._caishu_variant = variant_spec.name
     agent_logger.info(
         f"Main agent ready (variant={variant_spec.name}, role={user_context.role}): "
         f"{len(main_tools)} main tools, {len(subagents)} subagents"

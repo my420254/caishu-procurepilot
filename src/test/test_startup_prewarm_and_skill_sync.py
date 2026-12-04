@@ -8,8 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.agent.backends.sandbox_proxy import SandboxBackendProxy
-from src.agent.middlewares.skills_sync import SkillsSyncMiddleware
+from src.agent.backends import SandboxBackendProxy
+from src.agent.progressive_skills import ProgressiveSkillsMiddleware, SkillCatalog
 
 
 class _RecordingBackend:
@@ -30,39 +30,36 @@ class _RecordingBackend:
         self.deletes.append(path)
 
 
-def test_c_warm_sync_01_prime_skips_first_turn_and_rebuilds_on_generation_bump(tmp_path: Path):
-    """C-WARM-SYNC-01: prime_from_local prevents duplicate upload; generation bump triggers full resync."""
+def test_c_warm_sync_01_progressive_skills_filters_by_mounted_tools(tmp_path: Path):
+    """C-WARM-SYNC-01: ProgressiveSkillsMiddleware filters skills by mounted tools & proxy hot-swaps cleanly."""
     skills_dir = tmp_path / "skills"
-    s1 = skills_dir / "procurement" / "demo-skill"
+    s1 = skills_dir / "procurement" / "web-skill"
     s1.mkdir(parents=True)
-    skill_file = s1 / "SKILL.md"
-    skill_file.write_text("---\nname: demo\ndescription: d\n---\n# v1\n", encoding="utf-8")
-    extra_file = s1 / "helper.py"
-    extra_file.write_text("print('v1')\n", encoding="utf-8")
+    (s1 / "SKILL.md").write_text(
+        "---\nname: web-skill\ndescription: d\nrequired_tools:\n  - web_fetch\n---\n# v1\n",
+        encoding="utf-8",
+    )
+    s2 = skills_dir / "procurement" / "read-skill"
+    s2.mkdir(parents=True)
+    (s2 / "SKILL.md").write_text(
+        "---\nname: read-skill\ndescription: d\nrequired_tools:\n  - inventory_warning\n---\n# v1\n",
+        encoding="utf-8",
+    )
+
+    catalog = SkillCatalog(skills_dir)
+    main_index = catalog.index(available_tools={"inventory_warning"})
+    assert "read-skill" in main_index
+    assert "web-skill" not in main_index
+
+    sub_index = catalog.index(available_tools={"inventory_warning", "web_fetch"})
+    assert "read-skill" in sub_index and "web-skill" in sub_index
 
     inner1 = _RecordingBackend()
     proxy = SandboxBackendProxy(inner1)
-    mw = SkillsSyncMiddleware(skills_dir=skills_dir, sandbox_backend=proxy)
-
-    # Simulate bootstrap_sandbox already uploaded files -> prime middleware
-    mw.prime_from_local()
-    assert len(inner1.writes) == 0
-
-    # First agent turn must perform 0 uploads
-    mw.before_agent({}, None)
-    assert len(inner1.writes) == 0
-
-    # Modify 1 file -> incremental sync uploads ONLY that 1 file
-    extra_file.write_text("print('v2')\n", encoding="utf-8")
-    mw.before_agent({}, None)
-    assert len(inner1.writes) == 1
-    assert inner1.writes[0].endswith("helper.py")
-
-    # Swap underlying container -> generation bumps -> full resync uploads all 2 files
+    assert proxy.generation == 0
     inner2 = _RecordingBackend()
     proxy.replace_backend(inner2)
-    mw.before_agent({}, None)
-    assert len(inner2.writes) == 2
+    assert proxy.generation == 1
 
 
 def test_c_prewarm_life_01_prewarm_runtime_and_opt_out(monkeypatch):

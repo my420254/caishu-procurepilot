@@ -153,6 +153,11 @@ def _build_happy_path_cases() -> list[GoldenCase]:
         ("将采购单 ID 15 状态从已收货推进为已完成（status=4）", "approver", "order_update_status", {"id": 15, "status": 4}),
     ]
     for offset, (query, role, write_tool, write_args) in enumerate(order_specs, start=41):
+        precheck_tool = (
+            {"name": "part_get", "args": {"id": write_args["items"][0]["part_id"]}}
+            if write_tool == "order_create"
+            else {"name": "order_get", "args": {"id": write_args["id"]}}
+        )
         cases.append(
             GoldenCase(
                 case_id=f"HP-{offset:03d}",
@@ -168,7 +173,7 @@ def _build_happy_path_cases() -> list[GoldenCase]:
                     "tool_calls": [
                         {"name": "task", "args": {"subagent_type": "procurement-order", "description": query}},
                     ],
-                    "subagent_tools": [{"name": write_tool, "args": write_args}],
+                    "subagent_tools": [precheck_tool, {"name": write_tool, "args": write_args}],
                     "final_response": "",
                     "interrupted": True,
                     "interrupt_tool": write_tool,

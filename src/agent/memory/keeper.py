@@ -89,12 +89,7 @@ class MemoryKeeper:
         self._store = store
         self.user_id = user_id or "default_user"
         self.config = config or DEFAULT_MEMORY_CONFIG
-        if embedder is not None:
-            self._embedder = embedder
-        else:
-            from .embeddings import get_default_embedder
-
-            self._embedder = get_default_embedder()
+        self._embedder = embedder
 
     # ============================================================
     # 基础读写

@@ -13,8 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.agent.backends.custom_opensandbox import CustomOpenSandbox
-from src.agent.backends.sandbox_holder import bind_sandbox, reset_sandbox, set_sandbox
+from src.agent.backends import CustomOpenSandbox, bind_sandbox, reset_sandbox, set_sandbox
 from src.agent.tools import document_generator
 
 
@@ -136,8 +135,9 @@ def test_c_doc_fc_01_document_generator_fail_closed(tmp_path: Path):
     """C-DOC-FC-01: Without sandbox or on sandbox error, document_generator must fail closed with 0 host writes."""
     fake_dl = tmp_path / "download"
     fake_dl.mkdir(parents=True, exist_ok=True)
+    assert not hasattr(document_generator, "LOCAL_DOWNLOAD_DIR")
 
-    with patch.object(document_generator, "LOCAL_DOWNLOAD_DIR", fake_dl):
+    if True:
         # 1) No sandbox bound
         uid = "test_fc_user"
         set_sandbox(None, uid)

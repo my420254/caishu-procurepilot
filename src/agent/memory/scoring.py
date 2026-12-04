@@ -305,6 +305,16 @@ def rank(query: str, candidates: Sequence, config=None, now: Optional[datetime] 
     return scored
 
 
+def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
+    """计算两条向量的余弦相似度，长度不一致或零向量时安全返回 0.0。"""
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    return dot / (norm_a * norm_b) if norm_a > 0 and norm_b > 0 else 0.0
+
+
 def rank_hybrid(
     query: str,
     candidates: Sequence,
@@ -325,7 +335,6 @@ def rank_hybrid(
         return rank(query, candidates, config, now)
 
     from .config import DEFAULT_MEMORY_CONFIG
-    from .embeddings import cosine_similarity
 
     cfg = config or DEFAULT_MEMORY_CONFIG
     now_dt = now or datetime.now()

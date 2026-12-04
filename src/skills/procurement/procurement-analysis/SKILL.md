@@ -1,39 +1,21 @@
 ---
 name: procurement-analysis
-description: 采购分析5步流程 - 供应商/零部件/库存深度数据分析与可视化
-scope: procurement
-version: 1.0.0
+description: 跨表关联与沙箱 Python 精算规程。多表聚合、帕累托 ABC 分类与按需制图参考。
+when_to_use: 需要跨供应商/物料/库存/订单多表关联汇总、计算精准占比/方差或用户明确要求画图时调用。
+required_tools:
+  - generate_chart
 ---
 
-# 采购分析操作手册
+# 跨表关联与沙箱精算分析规程
 
-## 概述
-本技能定义了采枢采购分析专家的标准 5 步分析流程，用于对供应商、零部件、库存与订单数据进行深度分析并生成可视化报告。
+## 1. 多表关联逻辑
+- 按需串行或并发采集 `supplier_*`、`part_*`、`inventory_*`、`order_*` 实体，以 `partId`、`supplierId`、`orderId` 为主键做精确关联，保留原始主键与中文名称映射。
 
-## 5步分析流程
+## 2. 沙箱精算红线（防心算幻觉）
+- 当待聚合样本超过 5 行，或涉及**帕累托 ABC 分类（累计金额 80%/15%/5%）、HHI 供应集中度（$\sum s_i^2$）、加权平均单价与同比/环比波动**时：
+  - 将查询结果写入 `/workspace/data/` 并使用沙箱 `execute` 运行 Python (`pandas`) 脚本完成精确运算，确保各分项占比之和严格等于 100%。
+- **严禁心算编造汇总百分比或虚构缺失列**。
 
-### Step 1: 数据采集
-- 调用 `supplier_search` / `supplier_page` 获取供应商数据
-- 调用 `part_search` / `part_page` / `part_by_supplier` 获取零部件数据
-- 调用 `inventory_warning` / `inventory_page` / `inventory_check` 获取库存数据
-- 调用 `order_search` / `order_page` / `order_statistics` 获取订单数据
-
-### Step 2: 数据清洗与整理
-- 在沙箱中使用 `pandas` / Python 整理原始数据
-- 处理缺失值、异常值，统一金额与日期格式（`yyyy-MM-dd`）
-- 计算衍生指标（均价、占比、同比/环比、方差与交期波动）
-
-### Step 3: 可视化生成
-- 调用 `generate_chart` 工具在沙箱 `/workspace/charts/` 生成图表
-- 如需查看全部 26 种图表类型精确标识与入参格式，请调用 `read_skill_resource("builtin/procurement/procurement-analysis/SKILL.md", "references/chart_params.md")`
-- 常用图表（使用真实 `CHART_TYPES` 枚举名）：
-  - 供应商价格对比 → 分组柱状图 (`grouped_bar`)
-  - 价格/采购趋势 → 折线图 (`line`) / 多折线 (`multi_line`)
-  - 占比分布 → 饼图 (`pie`) / 环形图 (`donut`)
-  - 库存缺口对比 → 水平条形图 (`horizontal_bar`)
-  - 多维评估 → 雷达图 (`radar`)
-
-### Step 4: 文件导出与报告输出
-- 汇总分析结论（Markdown 格式），包含关键数据表格
-- 如需生成可下载图片或报告文件，调用 `download_sandbox_file` 提取 `/workspace/charts/` 或 `/workspace/output/` 文件获取 `/api/download/{filename}` 相对链接
-- 给出可执行采购建议
+## 3. 按需可视化契约
+- **仅当用户明确要求画图/可视化时**，先调用 `read_skill_resource(skill_id="builtin/procurement-analysis/SKILL.md", path="references/chart_params.md")` 核对 26 种 `CHART_TYPES` 的字段要求，再调用 `generate_chart`；
+- 用户未要求图表时，绝不调用 `generate_chart`，直接以核心结论与结构化 Markdown 表格交付。

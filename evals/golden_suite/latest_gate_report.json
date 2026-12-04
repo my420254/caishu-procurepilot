@@ -38,7 +38,7 @@
     "memory_test_negative_isolation": 1.0,
     "memory_dev_mrr_at_3": 0.9083,
     "judge_cohens_kappa": 1.0,
-    "p95_latency_ms": 0.0916,
+    "p95_latency_ms": 0.0753,
     "p95_ttft_ms": 0.0,
     "avg_tokens": 58.68
   },

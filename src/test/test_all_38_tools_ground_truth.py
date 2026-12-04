@@ -21,8 +21,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
 
-from src.agent.backends.custom_opensandbox import CustomOpenSandbox
-from src.agent.backends.sandbox_holder import bind_sandbox, reset_sandbox, set_sandbox
+from src.agent.backends import CustomOpenSandbox, bind_sandbox, reset_sandbox, set_sandbox
 from src.agent.progressive_skills import SkillCatalog
 from src.agent.runtime_context import (
     bind_runtime,
@@ -426,7 +425,8 @@ def test_all_38_tools_ground_truth_matrix(gt_sandbox, tmp_path: Path):
         l_tool, r_tool, res_tool = catalog.tools()
         assert "procurement-analysis" in l_tool.invoke({"query": "procurement", "limit": 10})
         tested_tools.add("list_skills")
-        assert "5步分析流程" in r_tool.invoke({"skill_id": "builtin/procurement/procurement-analysis/SKILL.md"})
+        skill_payload = json.loads(r_tool.invoke({"skill_id": "builtin/procurement/procurement-analysis/SKILL.md"}))
+        assert skill_payload["success"] is True and "pandas" in skill_payload["content"]
         tested_tools.add("read_skill")
         ref_json = json.loads(res_tool.invoke({
             "skill_id": "builtin/procurement/procurement-analysis/SKILL.md",

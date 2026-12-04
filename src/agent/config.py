@@ -9,8 +9,31 @@
 5. LangGraph Store 跨会话命名空间隔离规则；
 6. 模型/工具调用熔断上限与高危写操作的人工审批门禁（`INTERRUPT_ON_TOOLS`）。
 """
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 from langchain_deepseek import ChatDeepSeek
-from .env_utils import get_env, get_env_int
+
+
+def load_env():
+    """加载项目根目录的 `.env` 配置文件到进程环境变量（存在时覆盖同名已有变量）。"""
+    env_file = Path(__file__).parent.parent.parent / ".env"
+    if env_file.exists():
+        load_dotenv(env_file, override=True)
+
+
+def get_env(key: str, default: str | None = None) -> str | None:
+    """读取字符串环境变量，未设置时返回 `default`。"""
+    return os.getenv(key, default)
+
+
+def get_env_int(key: str, default: int = 0) -> int:
+    """读取整数类型环境变量，未设置时返回 `default`。"""
+    return int(os.getenv(key, str(default)))
+
+
+load_env()
 
 # ============ LLM 配置 ============
 LLM_MODEL = get_env("LLM_MODEL", "deepseek-flash")

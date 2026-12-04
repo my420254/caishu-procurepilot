@@ -64,7 +64,7 @@ generate_chart(
 [
   {"supplier": "绿的谐波", "price": 2680, "part": "CSF-17-80"},
   {"supplier": "汇川技术", "price": 860, "part": "MS1H1-40B"},
-  {"supplier": "宇立仪器", "price": 8900, "part": "FTS-6AXIS-200"}
+  {"supplier": "基恩士中国", "price": 8900, "part": "FTS-6AXIS-200"}
 ]
 ```
 

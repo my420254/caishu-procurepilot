@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 from psycopg.types.json import Jsonb
 
-from ..agent.env_utils import get_env_int
+from ..agent.config import get_env_int
 from ..agent.log_utils import web_logger
 from ..agent.schema import ProcurementContext
 from .web_config import ensure_agent_tables, get_async_pg_pool, get_pg_pool

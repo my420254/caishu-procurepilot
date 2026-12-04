@@ -15,7 +15,7 @@ from pathlib import Path
 
 from langchain_core.messages import HumanMessage, AIMessage
 
-from src.agent.env_utils import get_env
+from src.agent.config import get_env
 from src.agent.config import get_llm, LLM_MODEL
 from src.agent.harness import load_harness_config
 from src.agent.review_policy import ReviewPolicy, ReviewRoute

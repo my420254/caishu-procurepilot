@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.agent.backends.sandbox_holder import bind_sandbox, reset_sandbox, set_sandbox  # noqa: E402
+from src.agent.backends import bind_sandbox, reset_sandbox, set_sandbox  # noqa: E402
 from src.agent.runtime_context import bind_runtime, reset_runtime  # noqa: E402
 from src.agent.tools import download_sandbox_file, mcp_client  # noqa: E402
 from src.api_view.auth import create_access_token  # noqa: E402

@@ -587,8 +587,7 @@ def test_middleware_smoke():
         print("    [skip] langchain 不可用")
         return
 
-    from src.agent.middlewares.memory_consolidation import MemoryConsolidationMiddleware
-    from src.agent.middlewares.memory_update import MemoryUpdateMiddleware
+    from src.agent.middlewares.memory import MemoryMiddleware
 
     store = FakeStore()
     messages = [
@@ -601,11 +600,8 @@ def test_middleware_smoke():
     class FakeRuntime:
         config = {"configurable": {"thread_id": "t-mw"}}
 
-    updater = MemoryUpdateMiddleware(store=store, user_id="u1")
-    assert updater.after_agent(state, FakeRuntime()) is None
-
-    consolidator = MemoryConsolidationMiddleware(store=store, user_id="u1")
-    assert consolidator.after_agent(state, FakeRuntime()) is None
+    mw = MemoryMiddleware(store=store, user_id="u1")
+    assert mw.after_agent(state, FakeRuntime()) is None
 
     keeper = MemoryKeeper(store, "u1")
     assert keeper.load_preferences().get("preferred_chart_type") == "pie"
@@ -613,8 +609,7 @@ def test_middleware_smoke():
 
     # Store 全量报错时中间件也不能抛异常
     broken = FakeStore(fail=True)
-    assert MemoryUpdateMiddleware(store=broken, user_id="u1").after_agent(state, FakeRuntime()) is None
-    assert MemoryConsolidationMiddleware(store=broken, user_id="u1").after_agent(state, FakeRuntime()) is None
+    assert MemoryMiddleware(store=broken, user_id="u1").after_agent(state, FakeRuntime()) is None
 
 
 @test
@@ -625,18 +620,17 @@ def test_middleware_handles_empty_and_broken_state():
         print("    [skip] langchain 不可用")
         return
 
-    from src.agent.middlewares.memory_consolidation import MemoryConsolidationMiddleware
-    from src.agent.middlewares.memory_update import MemoryUpdateMiddleware
+    from src.agent.middlewares.memory import MemoryMiddleware
 
     class FakeRuntime:
         config = {}
 
     store = FakeStore()
-    mw = MemoryUpdateMiddleware(store=store, user_id="u1")
+    mw = MemoryMiddleware(store=store, user_id="u1")
     assert mw.after_agent({}, FakeRuntime()) is None
     assert mw.after_agent({"messages": []}, FakeRuntime()) is None
 
-    cm = MemoryConsolidationMiddleware(store=None, user_id="u1")
+    cm = MemoryMiddleware(store=None, user_id="u1")
     assert cm.after_agent({"messages": [Msg("human", "hi")]}, FakeRuntime()) is None
 
 

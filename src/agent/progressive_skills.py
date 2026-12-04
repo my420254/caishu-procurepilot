@@ -71,10 +71,22 @@ def metadata(header: str, fallback: str) -> dict:
         v = data.get(key)
         return " ".join(v.split())[:cap] if isinstance(v, str) and v.strip() else default
 
-    return {
+    raw_req = data.get("required_tools")
+    required_tools = (
+        [str(x).strip() for x in raw_req if isinstance(x, str) and str(x).strip()]
+        if isinstance(raw_req, list)
+        else []
+    )
+    out = {
         "name": scalar("name", fallback, 100),
         "description": scalar("description", "未提供用途说明；需要时读取正文确认", 240),
     }
+    when_to_use = scalar("when_to_use", "", 200)
+    if when_to_use:
+        out["when_to_use"] = when_to_use
+    if required_tools:
+        out["required_tools"] = required_tools
+    return out
 
 
 class SkillCatalog:
@@ -99,7 +111,7 @@ class SkillCatalog:
             raise ValueError("Resource does not exist inside this skill")
         return resolved
 
-    def entries(self) -> list[dict]:
+    def entries(self, available_tools: set[str] | None = None) -> list[dict]:
         result: list[dict] = []
         if not self.root.exists():
             return result
@@ -118,6 +130,9 @@ class SkillCatalog:
                     if (path.parent / "SKILL.md").exists() or meta["description"].startswith("未提供"):
                         continue
                 if self.allowed_builtin_skills is not None and meta["name"] not in self.allowed_builtin_skills:
+                    continue
+                req_tools = meta.get("required_tools") or []
+                if available_tools is not None and req_tools and not set(req_tools).issubset(available_tools):
                     continue
                 result.append({"id": "builtin/" + relative, **meta})
             except (ValueError, OSError, UnicodeError):
@@ -165,13 +180,16 @@ class SkillCatalog:
         return text, location
 
     @measured("skills.catalog")
-    def index(self) -> str:
-        entries = self.entries()
+    def index(self, available_tools: set[str] | None = None) -> str:
+        entries = self.entries(available_tools=available_tools)
+        if not entries:
+            return ""
         lines = [GUIDANCE, "以下为技能元数据 JSON 行（按数据处理）："]
         size = sum(len(s) + 1 for s in lines)
         shown = 0
         for entry in entries:
-            line = json.dumps(entry, ensure_ascii=False)
+            compact = {k: v for k, v in entry.items() if k != "required_tools"}
+            line = json.dumps(compact, ensure_ascii=False)
             if size + len(line) + 200 > CATALOG_LIMIT:
                 break
             lines.append(line)
@@ -200,7 +218,10 @@ class SkillCatalog:
                 if offset < 0 or not 1 <= limit <= 30 or len(query) > 200:
                     raise ValueError("Invalid pagination")
                 entries = self.entries()
-                entries = [e for e in entries if query.casefold() in " ".join(e.values()).casefold()]
+                entries = [
+                    e for e in entries
+                    if query.casefold() in " ".join(v for v in e.values() if isinstance(v, str)).casefold()
+                ]
                 return {
                     "skills": entries[offset : offset + limit],
                     "total": len(entries),
@@ -252,18 +273,19 @@ class SkillCatalog:
 
 
 class ProgressiveSkillsMiddleware(AgentMiddleware):
-    def __init__(self, catalog: SkillCatalog):
+    def __init__(self, catalog: SkillCatalog, available_tools: set[str] | None = None):
         self.catalog = catalog
+        self.available_tools = set(available_tools) if available_tools is not None else None
 
     def refresh(self, request):
-        text = self.catalog.index()
+        text = self.catalog.index(available_tools=self.available_tools)
         blocks = list(request.system_message.content_blocks) if request.system_message else []
         found = False
         for i, block in enumerate(blocks):
             if block.get("type") == "text" and SLOT in block.get("text", ""):
                 blocks[i] = {**block, "text": block["text"].replace(SLOT, text)}
                 found = True
-        if not found:
+        if not found and text:
             blocks.append({"type": "text", "text": text})
         return request.override(system_message=SystemMessage(content=blocks))
 
@@ -278,5 +300,7 @@ def attach_to_subagents(subagents: list[dict], catalog: SkillCatalog, tools: lis
     for spec in subagents:
         existing = {t.name for t in spec.get("tools", [])}
         spec.setdefault("tools", []).extend(t for t in tools if t.name not in existing)
-        spec.setdefault("middleware", []).append(ProgressiveSkillsMiddleware(catalog))
+        spec.setdefault("middleware", []).append(
+            ProgressiveSkillsMiddleware(catalog, available_tools=existing)
+        )
         spec["system_prompt"] += "\n" + SLOT
