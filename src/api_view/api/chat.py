@@ -148,6 +148,7 @@ async def stream_chat_response(
     http_request: Optional[Request] = None,
 ) -> AsyncGenerator[str, None]:
     """核心 SSE 响应生成器（支持客户端断连即停止损、子图 HITL 透传与异步旁路影子对比）。"""
+    trace_id = current_trace_id() or uuid.uuid4().hex
     ab_info = assign_ab_variant(user_id=user_id, thread_id=thread_id)
     ab_variant = ab_info["variant"]
     ops_flags = ops_flags_manager.get_flags()
@@ -343,11 +344,10 @@ async def stream_chat_response(
                     source = "analyst" if "analyst" in ns_str else ("order" if "order" in ns_str else "main")
                     yield sse_event("token", {"content": content, "source": source})
 
-        assistant_turn_id = current_trace_id() or uuid.uuid4().hex
         if assistant_content or tool_calls_buffer:
             display_messages.append(
                 {
-                    "id": assistant_turn_id,
+                    "id": trace_id,
                     "role": "assistant",
                     "content": assistant_content,
                     "toolCalls": tool_calls_buffer if tool_calls_buffer else None,
@@ -365,7 +365,7 @@ async def stream_chat_response(
             await asyncio.to_thread(
                 telemetry_mod.record_turn_telemetry,
                 getattr(agent_loader, "_sync_pool", None),
-                turn_id=assistant_turn_id,
+                turn_id=trace_id,
                 thread_id=thread_id,
                 user_id=user_id,
                 role=role,
@@ -385,7 +385,7 @@ async def stream_chat_response(
 
             if not aborted and ops_flags.shadow_mode_enabled and ops_flags.shadow_sample_rate > 0.0:
                 sample_hash = int(
-                    hashlib.sha256(f"shadow:{thread_id}:{assistant_turn_id}".encode("utf-8")).hexdigest()[:8],
+                    hashlib.sha256(f"shadow:{thread_id}:{trace_id}".encode("utf-8")).hexdigest()[:8],
                     16,
                 ) % 10000
                 if sample_hash < int(ops_flags.shadow_sample_rate * 10000):
@@ -398,7 +398,7 @@ async def stream_chat_response(
                         _run_shadow_turn(
                             message=message,
                             primary_thread_id=thread_id,
-                            primary_turn_id=assistant_turn_id,
+                            primary_turn_id=trace_id,
                             user_id=user_id,
                             username=username,
                             role=role,
@@ -415,8 +415,7 @@ async def stream_chat_response(
                     "thread_id": thread_id,
                     "interrupted": had_interrupt,
                     "ab_variant": ab_variant,
-                    "turn_id": assistant_turn_id,
-                    "trace_id": assistant_turn_id,
+                    "trace_id": trace_id,
                 },
             )
 
@@ -425,7 +424,7 @@ async def stream_chat_response(
             await asyncio.to_thread(
                 telemetry_mod.record_turn_telemetry,
                 getattr(agent_loader, "_sync_pool", None),
-                turn_id=str(uuid.uuid4()),
+                turn_id=trace_id,
                 thread_id=thread_id,
                 user_id=user_id,
                 role=role,
@@ -450,7 +449,7 @@ async def stream_chat_response(
                 await asyncio.to_thread(
                     telemetry_mod.record_turn_telemetry,
                     getattr(agent_loader, "_sync_pool", None),
-                    turn_id=str(uuid.uuid4()),
+                    turn_id=trace_id,
                     thread_id=thread_id,
                     user_id=user_id,
                     role=role,
@@ -570,7 +569,7 @@ async def chat_state(
 
 
 class FeedbackRequest(BaseModel):
-    message_id: Optional[str] = None
+    trace_id: str = Field(..., min_length=1, max_length=64)
     rating: Literal["up", "down"]
     comment: str = Field(default="", max_length=500)
 
@@ -579,10 +578,10 @@ def _save_feedback_sync(
     *,
     thread_id: str,
     user_id: str,
+    trace_id: str,
     rating: Literal["up", "down"],
-    message_id: Optional[str] = None,
     comment: str = "",
-) -> dict:
+) -> dict | None:
     from ..web_config import ensure_agent_tables, get_pg_pool
 
     pool = getattr(agent_loader, "_sync_pool", None) or get_pg_pool()
@@ -591,8 +590,8 @@ def _save_feedback_sync(
         pool,
         thread_id=thread_id,
         user_id=user_id,
+        trace_id=trace_id,
         rating=rating,
-        message_id=message_id,
         comment=comment,
     )
 
@@ -698,40 +697,29 @@ async def chat_feedback(
         _save_feedback_sync,
         thread_id=thread_id,
         user_id=owner_user_id,
+        trace_id=payload.trace_id,
         rating=payload.rating,
-        message_id=payload.message_id,
         comment=payload.comment,
     )
-    feedback_trace_id = str(res.get("turn_id") or payload.message_id or "").strip()
-    if feedback_trace_id:
-        await asyncio.to_thread(
-            score_trace,
-            feedback_trace_id,
-            "user_feedback",
-            1.0 if payload.rating == "up" else 0.0,
-            payload.comment or None,
-        )
+    if res is None:
+        raise HTTPException(status_code=404, detail=f"Trace not found for thread: {payload.trace_id}")
+    await asyncio.to_thread(
+        score_trace,
+        payload.trace_id,
+        "user_feedback",
+        1.0 if payload.rating == "up" else 0.0,
+        payload.comment or None,
+    )
     try:
         safe_comment = str(redact_payload(payload.comment or ""))[:500]
         messages = await agent_loader.get_display_messages(thread_id)
         if messages:
-            updated = False
-            if payload.message_id:
-                for m in messages:
-                    if isinstance(m, dict) and m.get("id") == payload.message_id:
-                        m["feedback"] = payload.rating
-                        m["feedbackComment"] = safe_comment
-                        updated = True
-                        break
-            if not updated:
-                for m in reversed(messages):
-                    if isinstance(m, dict) and m.get("role") == "assistant":
-                        m["feedback"] = payload.rating
-                        m["feedbackComment"] = safe_comment
-                        updated = True
-                        break
-            if updated:
-                await agent_loader.save_display_messages(thread_id, messages)
+            for m in messages:
+                if isinstance(m, dict) and m.get("id") == payload.trace_id:
+                    m["feedback"] = payload.rating
+                    m["feedbackComment"] = safe_comment
+                    await agent_loader.save_display_messages(thread_id, messages)
+                    break
     except Exception as exc:
         web_logger.warning(f"Display messages feedback sync skipped for {thread_id}: {exc}")
     return {"status": "ok", "thread_id": thread_id, **res}

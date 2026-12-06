@@ -164,12 +164,11 @@ export function useChat() {
         }
 
         case "done": {
-          const serverTurnId = event.turn_id || event.trace_id;
-          if (serverTurnId) {
+          if (event.trace_id) {
             setMessages((prev) => {
               const lastMsg = prev[prev.length - 1];
               if (lastMsg?.role === "assistant") {
-                return [...prev.slice(0, -1), { ...lastMsg, id: serverTurnId }];
+                return [...prev.slice(0, -1), { ...lastMsg, id: event.trace_id }];
               }
               return prev;
             });

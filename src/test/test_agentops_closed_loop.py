@@ -399,7 +399,9 @@ def test_feedback_endpoint_auth_and_ops_metrics_admin_guard(monkeypatch):
 
     def _fake_record(**kwargs):
         stored_feedback.append(kwargs)
-        return {"turn_id": kwargs.get("message_id") or "turn-latest", "rating": kwargs["rating"]}
+        if kwargs["trace_id"] == "missing-trace":
+            return None
+        return {"trace_id": kwargs["trace_id"], "rating": kwargs["rating"]}
 
     import src.api_view.api.chat as chat_mod
     import src.api_view.api.ops as ops_mod
@@ -411,20 +413,35 @@ def test_feedback_endpoint_auth_and_ops_metrics_admin_guard(monkeypatch):
     # 1. 跨用户点踩必被 403 阻断
     r_forbidden = client.post(
         "/api/chat/th-fb-1/feedback",
-        json={"rating": "down", "comment": "越权测试"},
+        json={"trace_id": "0194b1e0a2f17c8d9e0f123456789abc", "rating": "down", "comment": "越权测试"},
         headers={"Authorization": f"Bearer {other_tok}"},
     )
     assert r_forbidden.status_code == 403
 
-    # 2. 本人提交点踩返回 200
+    # 2. 缺失 trace_id 必须 422 拒收，未知 trace_id 必须 404 Fail-Closed（绝不猜最新行）
+    r_missing_id = client.post(
+        "/api/chat/th-fb-1/feedback",
+        json={"rating": "down", "comment": "缺ID"},
+        headers={"Authorization": f"Bearer {owner_tok}"},
+    )
+    assert r_missing_id.status_code == 422
+    r_not_found = client.post(
+        "/api/chat/th-fb-1/feedback",
+        json={"trace_id": "missing-trace", "rating": "down", "comment": "查无此单"},
+        headers={"Authorization": f"Bearer {owner_tok}"},
+    )
+    assert r_not_found.status_code == 404
+
+    # 3. 本人提交精确 trace_id 点踩返回 200
     r_ok = client.post(
         "/api/chat/th-fb-1/feedback",
-        json={"message_id": "msg-1", "rating": "down", "comment": "选错工具"},
+        json={"trace_id": "0194b1e0a2f17c8d9e0f123456789abc", "rating": "down", "comment": "选错工具"},
         headers={"Authorization": f"Bearer {owner_tok}"},
     )
     assert r_ok.status_code == 200
     assert r_ok.json()["rating"] == "down"
-    assert stored_feedback and stored_feedback[0]["rating"] == "down"
+    assert r_ok.json()["trace_id"] == "0194b1e0a2f17c8d9e0f123456789abc"
+    assert stored_feedback[-1]["trace_id"] == "0194b1e0a2f17c8d9e0f123456789abc"
 
     # 3. /api/ops/metrics 仅限 admin
     assert client.get("/api/ops/metrics", headers={"Authorization": f"Bearer {owner_tok}"}).status_code == 403

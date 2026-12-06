@@ -198,64 +198,31 @@ def record_turn_feedback(
     *,
     thread_id: str,
     user_id: str,
+    trace_id: str,
     rating: Literal["up", "down"],
-    message_id: str | None = None,
     comment: str = "",
-) -> dict[str, Any]:
-    """记录用户显式 👍/👎 反馈（先脱敏备注，再按 turn_id 或线程最新轮次更新/补建）。"""
+) -> dict[str, Any] | None:
+    """按唯一权威 trace_id 精确更新用户 👍/👎 反馈；查无此 trace_id 返回 None（严禁猜最新行或伪造行）。"""
+    del user_id
+    target_id = str(trace_id or "").strip()
+    if not target_id:
+        return None
     safe_comment = str(redact_payload(comment or ""))[:500]
-    target_turn_id = message_id or ""
-    if pool is not None:
-        with pool.connection() as conn:
-            if target_turn_id:
-                res = conn.execute(
-                    """
-                    UPDATE agent_turn_telemetry
-                    SET explicit_rating = %s, feedback_comment = %s, updated_at = NOW()
-                    WHERE thread_id = %s AND turn_id = %s
-                    RETURNING turn_id
-                    """,
-                    (rating, safe_comment, thread_id, target_turn_id),
-                ).fetchone()
-                if res:
-                    return {"turn_id": res[0], "rating": rating}
-
-            latest = conn.execute(
-                """
-                SELECT turn_id FROM agent_turn_telemetry
-                WHERE thread_id = %s AND is_shadow = FALSE
-                ORDER BY created_at DESC
-                LIMIT 1
-                """,
-                (thread_id,),
-            ).fetchone()
-            if latest:
-                conn.execute(
-                    """
-                    UPDATE agent_turn_telemetry
-                    SET explicit_rating = %s, feedback_comment = %s, updated_at = NOW()
-                    WHERE turn_id = %s
-                    """,
-                    (rating, safe_comment, latest[0]),
-                )
-                return {"turn_id": latest[0], "rating": rating}
-
-            new_tid = target_turn_id or str(uuid.uuid4())
-            conn.execute(
-                """
-                INSERT INTO agent_turn_telemetry (
-                    turn_id, thread_id, user_id, explicit_rating, feedback_comment, created_at, updated_at
-                )
-                VALUES (%s, %s, %s, %s, %s, NOW(), NOW())
-                ON CONFLICT (turn_id) DO UPDATE SET
-                    explicit_rating = EXCLUDED.explicit_rating,
-                    feedback_comment = EXCLUDED.feedback_comment,
-                    updated_at = NOW()
-                """,
-                (new_tid, thread_id, user_id, rating, safe_comment),
-            )
-            return {"turn_id": new_tid, "rating": rating}
-    return {"turn_id": target_turn_id or str(uuid.uuid4()), "rating": rating}
+    if pool is None:
+        return {"trace_id": target_id, "rating": rating}
+    with pool.connection() as conn:
+        res = conn.execute(
+            """
+            UPDATE agent_turn_telemetry
+            SET explicit_rating = %s, feedback_comment = %s, updated_at = NOW()
+            WHERE thread_id = %s AND turn_id = %s
+            RETURNING turn_id
+            """,
+            (rating, safe_comment, thread_id, target_id),
+        ).fetchone()
+        if not res:
+            return None
+        return {"trace_id": res[0], "rating": rating}
 
 
 def fetch_telemetry_rows(pool: Any, limit: int = 1000) -> list[dict[str, Any]]:

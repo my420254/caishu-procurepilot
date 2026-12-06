@@ -267,13 +267,13 @@ def test_feedback_persists_into_display_messages_for_ui_reload(monkeypatch):
     monkeypatch.setattr(
         chat_mod,
         "_save_feedback_sync",
-        lambda **kw: {"turn_id": kw.get("message_id") or "a-msg-1", "rating": kw["rating"]},
+        lambda **kw: {"trace_id": kw["trace_id"], "rating": kw["rating"]},
     )
 
     client = TestClient(app, raise_server_exceptions=False)
     r = client.post(
         "/api/chat/th-persist-1/feedback",
-        json={"message_id": "a-msg-1", "rating": "down", "comment": "数据不准"},
+        json={"trace_id": "a-msg-1", "rating": "down", "comment": "数据不准"},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r.status_code == 200

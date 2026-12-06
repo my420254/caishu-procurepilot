@@ -211,8 +211,8 @@ export async function deleteConversation(threadId: string): Promise<void> {
 
 export async function submitChatFeedback(
   threadId: string,
-  payload: { message_id?: string; rating: "up" | "down"; comment?: string }
-): Promise<{ status: string; thread_id: string; turn_id: string; rating: "up" | "down" }> {
+  payload: { trace_id: string; rating: "up" | "down"; comment?: string }
+): Promise<{ status: string; thread_id: string; trace_id: string; rating: "up" | "down" }> {
   const res = await fetch(`${BASE_URL}/chat/${encodeURIComponent(threadId)}/feedback`, {
     method: "POST",
     headers: {

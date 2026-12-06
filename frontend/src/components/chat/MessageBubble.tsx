@@ -93,7 +93,7 @@ export default function MessageBubble({
     }
     try {
       await submitChatFeedback(threadId, {
-        message_id: message.id,
+        trace_id: message.id,
         rating: nextRating,
         comment,
       });
