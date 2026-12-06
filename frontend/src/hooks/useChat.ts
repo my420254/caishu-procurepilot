@@ -163,7 +163,17 @@ export function useChat() {
           break;
         }
 
-        case "done":
+        case "done": {
+          const serverTurnId = event.turn_id || event.trace_id;
+          if (serverTurnId) {
+            setMessages((prev) => {
+              const lastMsg = prev[prev.length - 1];
+              if (lastMsg?.role === "assistant") {
+                return [...prev.slice(0, -1), { ...lastMsg, id: serverTurnId }];
+              }
+              return prev;
+            });
+          }
           setStreaming(false);
           setPhase("done");
           setPhaseLabel("✅ 完成");
@@ -184,6 +194,7 @@ export function useChat() {
             setTimeout(() => doSend(next), 50);
           }
           break;
+        }
       }
     },
     [updateAssistantMessage]

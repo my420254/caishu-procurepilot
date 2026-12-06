@@ -18,7 +18,7 @@ from ...agent.backends import bind_sandbox, reset_sandbox
 from ...agent.backends.sandbox_manager import sandbox_manager
 from ...agent.log_utils import web_logger
 from ...agent.middlewares.shadow_write_shield import shadow_execution_context
-from ...agent.observability import event, redact_payload, traced_config, traced_stream
+from ...agent.observability import current_trace_id, event, redact_payload, score_trace, traced_config, traced_stream
 from ...agent.ops_flags import assign_ab_variant, ops_flags_manager
 from ...agent.runtime_context import bind_runtime, reset_runtime
 from ...agent.schema import ChatRequest, ResumeRequest
@@ -343,7 +343,7 @@ async def stream_chat_response(
                     source = "analyst" if "analyst" in ns_str else ("order" if "order" in ns_str else "main")
                     yield sse_event("token", {"content": content, "source": source})
 
-        assistant_turn_id = str(uuid.uuid4())
+        assistant_turn_id = current_trace_id() or uuid.uuid4().hex
         if assistant_content or tool_calls_buffer:
             display_messages.append(
                 {
@@ -416,6 +416,7 @@ async def stream_chat_response(
                     "interrupted": had_interrupt,
                     "ab_variant": ab_variant,
                     "turn_id": assistant_turn_id,
+                    "trace_id": assistant_turn_id,
                 },
             )
 
@@ -701,6 +702,15 @@ async def chat_feedback(
         message_id=payload.message_id,
         comment=payload.comment,
     )
+    feedback_trace_id = str(res.get("turn_id") or payload.message_id or "").strip()
+    if feedback_trace_id:
+        await asyncio.to_thread(
+            score_trace,
+            feedback_trace_id,
+            "user_feedback",
+            1.0 if payload.rating == "up" else 0.0,
+            payload.comment or None,
+        )
     try:
         safe_comment = str(redact_payload(payload.comment or ""))[:500]
         messages = await agent_loader.get_display_messages(thread_id)

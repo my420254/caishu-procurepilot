@@ -36,6 +36,8 @@ export interface SSEDoneEvent {
   type: "done";
   thread_id: string;
   interrupted: boolean;
+  turn_id?: string;
+  trace_id?: string;
 }
 
 export interface SSEThinkingEvent {

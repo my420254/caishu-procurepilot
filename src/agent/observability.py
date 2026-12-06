@@ -185,11 +185,15 @@ def pseudonym(value):
 
 
 class Trace:
-    """单次 HTTP 请求级别的脱敏全景追踪上下文管理器。"""
+    """单次 HTTP 请求级别的脱敏全景追踪上下文管理器（单一权威 32 位 hex trace_id）。"""
 
-    def __init__(self, user, thread, resume=False):
+    def __init__(self, user, thread, resume=False, trace_id: str | None = None):
+        import uuid
+
         self.client = client()
         self.root = None
+        cleaned = str(trace_id or "").strip().lower().replace("-", "")
+        self.trace_id = cleaned if len(cleaned) == 32 and all(c in "0123456789abcdef" for c in cleaned) else uuid.uuid4().hex
         self.started = time.perf_counter()
         self.first_token = False
         self.policy = content_policy()
@@ -199,7 +203,13 @@ class Trace:
 
                 identity = {"user_id": pseudonym(user), "session_id": pseudonym(thread)}
                 with propagate_attributes(**identity):
-                    self.root = self.client.start_observation(name="erp.request", as_type="span")
+                    self.root = self.client.start_observation(
+                        name="erp.request",
+                        as_type="span",
+                        trace_context={"trace_id": self.trace_id},
+                    )
+                if getattr(self.root, "trace_id", None):
+                    self.trace_id = str(self.root.trace_id).strip().lower()
                 self.root.update(metadata={**identity, "resume": bool(resume), "content_policy": self.policy})
             except Exception as exc:
                 agent_logger.warning("Langfuse observability error (root span): %s", exc)
@@ -460,15 +470,43 @@ def traced_stream(fn):
     return wrapped
 
 
+def current_trace_id() -> str:
+    """返回当前活跃请求的权威 32 位 hex trace_id（即使 Langfuse 关闭亦稳定可用）。"""
+    trace = _current.get()
+    if trace is None:
+        return ""
+    if getattr(trace, "root", None) and getattr(trace.root, "trace_id", None):
+        return str(trace.root.trace_id).strip().lower()
+    return str(getattr(trace, "trace_id", "") or "").strip().lower()
+
+
+def score_trace(trace_id: str, name: str, value: float, comment: str | None = None) -> bool:
+    """跨请求按 trace_id 回写 Langfuse 评分（如 5 分钟后用户点踩闭环）。"""
+    c = client()
+    cleaned = str(trace_id or "").strip().lower().replace("-", "")
+    if not c or not cleaned or not hasattr(c, "create_score"):
+        return False
+    try:
+        c.create_score(
+            trace_id=cleaned,
+            name=name,
+            value=float(value),
+            comment=redact_text(comment) if comment else None,
+        )
+        return True
+    except Exception as exc:
+        agent_logger.warning("Langfuse observability error (score_trace %s): %s", name, exc)
+        return False
+
+
 def current_trace_headers():
     """为出站 HTTP/MCP 调用构造 X-Trace-Id 与 W3C traceparent 全链路透传请求头。"""
     import uuid
 
     trace = _current.get()
-    trace_id = ""
+    trace_id = current_trace_id()
     span_id = ""
     if trace and getattr(trace, "root", None):
-        trace_id = str(getattr(trace.root, "trace_id", "") or "").strip().lower()
         span_id = str(getattr(trace.root, "id", "") or "").strip().lower()
     if not trace_id:
         return {}

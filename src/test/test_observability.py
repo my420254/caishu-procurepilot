@@ -213,6 +213,23 @@ class TraceTests(unittest.TestCase):
         self.assertIn("ERP 500 error", tool_updates)
         self.assertNotIn("sk-1234567890abcdef", tool_updates)
 
+    def test_unified_trace_id_and_deferred_feedback_score(self):
+        c = Client()
+        fixed_tid = "0194b1e0a2f17c8d9e0f123456789abc"
+        with (
+            patch.object(o, "client", return_value=c),
+            patch.dict(os.environ, {"ERP_TRACE_HASH_KEY": "test"}),
+        ):
+            t = o.Trace("u", "t", trace_id=fixed_tid)
+            self.assertEqual(c.starts[0]["trace_context"], {"trace_id": fixed_tid})
+            t.finish("completed")
+            ok = o.score_trace(fixed_tid, "user_feedback", 0.0, "回答偏慢 13812345678")
+            self.assertTrue(ok)
+        self.assertEqual(c.scores[-1]["trace_id"], fixed_tid)
+        self.assertEqual(c.scores[-1]["name"], "user_feedback")
+        self.assertEqual(c.scores[-1]["value"], 0.0)
+        self.assertNotIn("13812345678", c.scores[-1]["comment"])
+
 
 if __name__ == "__main__":
     unittest.main()
